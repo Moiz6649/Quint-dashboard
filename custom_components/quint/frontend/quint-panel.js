@@ -106,7 +106,7 @@ const SHADE_DC = ["shutter", "blind", "curtain", "shade", "awning", "window"];
 const SEC_BS = ["door", "window", "opening", "garage_door", "lock", "occupancy", "motion", "tamper"];
 const OFF = ["off", "unavailable", "unknown", "standby", "closed", "locked", "idle"];
 const KEY = "quint_cfg";
-const VER = "1.88.0";
+const VER = "1.88.1";
 const HOLD_MS = 1000;
 // z = how much a tile and its contents are scaled, m = how wide its column is (small sizes keep a little more room so the text still fits)
 const BELL_I = ic('<path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/>');
@@ -1550,11 +1550,13 @@ class QuintDashboard extends HTMLElement {
     else if (a === "kdimpt") { const it = ((this._kdImp || {}).items || [])[+v]; if (it) it.inc = !it.inc; }
     else if (a === "kdimpall") { ((this._kdImp || {}).items || []).forEach((it) => { it.inc = v === "1"; }); }
     else if (a === "kdimpgo") {
-      const im = this._kdImp || {}, L = this._kdList(), take = (im.items || []).filter((it) => it.inc).slice(0, Math.max(0, 200 - L.length));
-      if (!take.length) return this._toast("Nothing chosen");
+      const im = this._kdImp || {}, L = this._kdList(), chosen = (im.items || []).filter((it) => it.inc), take = chosen.filter((it) => it.kind !== "thermostat").slice(0, Math.max(0, 200 - L.length));
+      const KT = this._ktList(), usedT = new Set(KT.map((x) => x.id)), addT = chosen.filter((it) => it.kind === "thermostat").slice(0, Math.max(0, 20 - KT.length)).map((it) => { let id; do id = "k" + Math.random().toString(36).slice(2, 8); while (usedT.has(id)); usedT.add(id); return { id, name: (it.name || "").trim().replace(/[<>&"'\\]/g, "").slice(0, 40) || "Thermostat", room: it.room || im.room || "", s: it.s }; });
+      if (!take.length && !addT.length) return this._toast("Nothing chosen");
+      if (addT.length) c.kt = [...KT, ...addT];
       const used = new Set(L.map((x) => x.id)), add = take.map((it) => { let id; do id = "d" + Math.random().toString(36).slice(2, 8); while (used.has(id)); used.add(id);
         const x = { id, kind: it.kind, name: (it.name || "").trim().replace(/[<>&"'\\]/g, "").slice(0, 40) || it.kind, room: it.room || im.room || "", home: true, s: it.s }; if (it.kind === "sensor") x.unit = ""; if (it.kind === "binary") x.cls = it.cls || "generic"; if (it.kind === "scene") x.sn = it.sn || 1; return x; });
-      c.kd = [...L, ...add]; this._kdImp = null; this._kxt = 0; this._dvk = null; this._save(true); this._toast("Added " + add.length + " KNX device" + (add.length === 1 ? "" : "s"));
+      if (add.length) c.kd = [...L, ...add]; this._kdImp = null; this._kxt = 0; this._dvk = null; this._save(true); const nT = addT.length, nA = add.length; this._toast("Added " + [nA ? nA + " KNX device" + (nA === 1 ? "" : "s") : "", nT ? nT + " thermostat" + (nT === 1 ? "" : "s") : ""].filter(Boolean).join(" and "));
     }
     else if (a === "kddel") { c.kd = this._kdList().filter((x) => x.id !== v); if (c.devCards) { c.devCards = { ...c.devCards }; delete c.devCards["k:" + v]; } this._last = null; }
     else if (a === "kdhome") { const x = this._kdList().find((y) => y.id === v); if (x) x.home = x.home === false; c.kd = this._kdList(); this._last = null; }
@@ -2067,7 +2069,7 @@ class QuintDashboard extends HTMLElement {
   _kdImpSheet() {
     const E = (t) => this._esc(t), im = this._kdImp, rooms = this._rooms(), tg = (on, a) => `<button class="sw ${on ? "on" : ""}" ${a}></button>`;
     if (im.step !== "review") return `<div class="ov" data-kdov="bg"><div class="dlg kdlg"><div class="shd"><span>Import the KNX project</span><small>the group address file of ETS</small></div><div class="lbl" style="padding:2px 4px 12px">In ETS open your project, choose the group addresses, then Export, and save them as CSV. Choose that file here. Quint finds the lights, switches, shutters, sensors, contacts and scenes by the data type and the name of each address, and shows them for you to check before they are added.</div>${im.err ? `<div class="lbl" style="color:#ff8a8a;padding:0 4px 10px">${E(im.err)}</div>` : ""}<input type="file" accept=".csv,.txt,text/csv,text/plain" data-kdfile="1" style="color:var(--mu);font-size:13px;max-width:100%"><div class="btns" style="justify-content:flex-end"><button data-s="kdclose|1">Cancel</button></div></div></div>`;
-    const it = im.items || [], n = it.filter((x) => x.inc).length, kK = Object.fromEntries(this._kdKinds()), cnt = {}; it.forEach((x) => { cnt[x.kind] = (cnt[x.kind] || 0) + 1; });
+    const it = im.items || [], n = it.filter((x) => x.inc).length, kK = { ...Object.fromEntries(this._kdKinds()), thermostat: "Thermostat" }, cnt = {}; it.forEach((x) => { cnt[x.kind] = (cnt[x.kind] || 0) + 1; });
     const sum = Object.entries(cnt).map(([k, v]) => v + " " + (kK[k] || k).toLowerCase() + (v > 1 ? "s" : "")).join(", ");
     return `<div class="ov" data-kdov="bg"><div class="dlg kdlg"><div class="shd"><span>Import the KNX project</span><small>${E(im.file || "")}</small></div>
       <div class="lbl" style="padding:2px 4px 10px">${it.length ? `Found ${it.length} device${it.length === 1 ? "" : "s"}: ${E(sum)}.` : "No device found."} ${im.skipped ? `${im.skipped} address${im.skipped === 1 ? "" : "es"} with a data type that Quint cannot use were left out. ` : ""}${im.dup ? `${im.dup} already added before. ` : ""}Check the list, change a name if you want, and switch off what you do not need.</div>
@@ -2093,50 +2095,81 @@ class QuintDashboard extends HTMLElement {
     row.push(cur); if (row.some((x) => x.trim())) rows.push(row);
     return rows;
   }
-  /* the ETS group address export -> the devices Quint can make of it, found by the data type and the name of each address */
+  /* the ETS group address export -> the devices Quint can make of it, found by the data type, the name of each address and the name of its group */
   _kdDetect(tx) {
     const rows = this._kdCsvRows(tx); if (rows.length < 2) throw new Error("the file is empty");
     let hi = rows.findIndex((r) => r.some((x) => /^\s*(address|adresse)\s*$/i.test(x))); if (hi < 0) hi = 0;
     const H = rows[hi].map((x) => x.trim().toLowerCase()), fi = (re) => H.findIndex((x) => re.test(x));
     let iA = fi(/^(address|adresse)$/), iD = fi(/datapoint|dpt|datenpunkt/), iN = fi(/^(group name|name|gruppenname|groupname)$/);
-    if (iA < 0) iA = rows[hi + 1] ? rows[hi + 1].findIndex((x) => /^\d{1,2}\/\d{1,4}\/\d{1,3}$/.test(x.trim())) : -1;
+    if (iA < 0) iA = rows[hi + 1] ? rows[hi + 1].findIndex((x) => /^\d{1,2}\/(\d{1,4}|-)(\/(\d{1,3}|-))?$/.test(x.trim())) : -1;
     if (iA < 0) throw new Error("no group address column found. Export the group addresses from ETS as CSV");
-    const G = [];
+    const G = []; let mainN = "", midN = "", midK = "";
     rows.slice(hi + 1).forEach((r) => {
-      const ad = (r[iA] || "").trim(); if (!/^\d{1,2}\/\d{1,4}\/\d{1,3}$/.test(ad) || !this._ktGA(ad)) return;
+      const ad = (r[iA] || "").trim();
       let nm = iN >= 0 ? (r[iN] || "").trim() : ""; if (!nm) for (let k = iA - 1; k >= 0; k--) if ((r[k] || "").trim()) { nm = r[k].trim(); break; }
-      if (!nm) return;
-      const m = /(\d+)(?:[-.](\d+))?/.exec(iD >= 0 ? (r[iD] || "") : ""); G.push({ ad, nm, dm: m ? +m[1] : 0, ds: m && m[2] ? +m[2] : 0 });
+      if (/^\d{1,2}\/-(\/-)?$/.test(ad)) { mainN = nm; midN = ""; midK = ""; return; }      /* a main group line: 0/-/- */
+      if (/^\d{1,2}\/\d{1,2}\/-$/.test(ad)) { midN = nm; midK = ad.split("/").slice(0, 2).join("/"); return; }              /* a middle group line: 0/1/- */
+      if (!/^\d{1,2}\/\d{1,4}\/\d{1,3}$/.test(ad) || !this._ktGA(ad) || !nm) return;
+      const m = /(\d+)(?:[-.](\d+))?/.exec(iD >= 0 ? (r[iD] || "") : ""); G.push({ ad, nm, dm: m ? +m[1] : 0, ds: m && m[2] ? +m[2] : 0, mid: midK === ad.split("/").slice(0, 2).join("/") ? midN : "", main: mainN, mk: ad.split("/").slice(0, 2).join("/") });
     });
     if (!G.length) throw new Error("no group address with three levels (1/2/3) found");
-    const ST = /(status|state|feedback|r(ü|ue)ckmeld|\bfb\b|\brm\b|\bist\b|actual|\bis\b)/i, SH = /(shutter|blind|jalousie|rollo|rolladen|roller|shade|cover|curtain|vorhang|markise|awning|raffstore|persienne|store\b)/i, LT = /(light|licht|lamp|leuchte|spot|\bled\b|dimm|beleucht|strahler)/i, BIN = /(window|fenster|door|t(ü|ue)r|contact|kontakt|motion|bewegung|presence|pr(ä|ae)senz|smoke|rauch|leak|wasser|water)/i;
+    const ST = /(status|state|feedback|r(ü|ue)ckmeld|\bfb\b|\brm\b|\bist\b|actual|\bis\b)/i, SH = /(shutter|blind|jalousie|rollo|rolladen|roller|shade|cover|curtain|vorhang|markise|awning|raffstore|persienne|store\b)/i, LT = /(light|licht|lamp|leuchte|spot|\bled\b|dimm|beleucht|strahler|downlight|cove)/i, BIN = /(window|fenster|door|t(ü|ue)r|contact|kontakt|motion|bewegung|presence|pr(ä|ae)senz|smoke|rauch|leak|wasser|water)/i;
+    const HV = /(hvac|climate|thermo|heiz|klima|raumtemp|room temp|fan ?coil|\bfcu\b|\bac\b|air ?con)/i, SP = /(set ?point|sollwert|soll\b|target|solltemp)/i;
     const cls = (n) => /window|fenster/i.test(n) ? "window" : /door|t(ü|ue)r/i.test(n) ? "door" : /motion|bewegung/i.test(n) ? "motion" : /presence|pr(ä|ae)senz/i.test(n) ? "presence" : /smoke|rauch/i.test(n) ? "smoke" : /leak|wasser|water/i.test(n) ? "water" : "generic";
     const STY = { 1: "temp", 7: "humidity", 4: "lux", 24: "power", 8: "ppm", 5: "speed" };
     const base = (n) => { const b = n.replace(/\b(on\/off|on|off|ein|aus|switch(ing)?|schalten|schaltung|status|state|feedback|r(ü|ue)ckmeldung|dimm(en|ing|wert)?|dim|brightness|helligkeit|value|wert|position|pos|up\/down|up|down|auf\/ab|auf|ab|move|fahren|stop|stopp|step|lamelle[n]?|slat|absolut|relativ|absolute|relative|percent|prozent)\b/gi, " ").replace(/[\-_:\/|·()%]+/g, " ").replace(/\s+/g, " ").trim(); return b || n; };
-    const groups = new Map(), out = [], rooms = this._rooms(); let skipped = 0, dup = 0;
-    const have = new Set(); this._kdList().forEach((x) => Object.values(x.s || {}).forEach((f) => { if (f.w) have.add(f.w); if (f.r) have.add(f.r); }));
+    const groups = new Map(), out = [], rooms = this._rooms(), used = new Set(); let skipped = 0, dup = 0;
+    const have = new Set(); this._kdList().forEach((x) => Object.values(x.s || {}).forEach((f) => { if (f.w) have.add(f.w); if (f.r) have.add(f.r); })); this._ktList().forEach((x) => Object.values(x.s || {}).forEach((f) => { if (f.w) have.add(f.w); if (f.r) have.add(f.r); }));
     const own = (kind, nm, s, ex) => out.push({ inc: true, kind, name: nm, s, ...(ex || {}), names: [nm] });
+    /* 1. a thermostat: a group with a set point (or named like HVAC) and a temperature */
+    const byMid = new Map(); G.forEach((g) => { if (!byMid.has(g.mk)) byMid.set(g.mk, []); byMid.get(g.mk).push(g); });
+    byMid.forEach((E) => {
+      const midN = E[0].mid, hasSp = E.some((g) => SP.test(g.nm) && (g.dm === 9 || g.dm === 0)), temps = E.filter((g) => g.dm === 9 && !SP.test(g.nm)), s = {}, take = [];
+      if (!(hasSp || (HV.test(midN) && E.some((g) => g.dm === 9)))) return;
+      E.forEach((g) => {
+        const rd = ST.test(g.nm) ? "r" : "w", set = (fn, t, slot) => { if (!s[fn]) { s[fn] = { t }; s[fn][slot] = g.ad; take.push(g); return true; } return false; };
+        if (g.dm === 9 && SP.test(g.nm)) set("target", "temp", rd);
+        else if (g.dm === 9 && g.ds === 7) set("hum", "humidity", "r");
+        else if (g.dm === 9 && !s.temp && (/(current|actual|\bist\b|room|raum|temp)/i.test(g.nm) || temps.length === 1)) set("temp", "temp", "r");
+        else if (/(fan|l(ü|ue)fter|ventilator)/i.test(g.nm) && (g.dm === 5 || g.dm === 0)) set("fan", "u8", "w");
+        else if (g.dm === 1 && /(window|fenster)/i.test(g.nm)) set("window", "bool", "r");
+        else if (g.dm === 5 && /(valve|ventil|stellgr)/i.test(g.nm)) set("valve", "percent", "r");
+        else if (g.dm === 1 && /(on\/off|power|ein\/aus)/i.test(g.nm)) set("onoff", "bool", "w");
+      });
+      if (!s.target && !s.temp) return;
+      take.forEach((g) => used.add(g.ad));
+      own("thermostat", midN || base(E[0].nm), s, { names: E.map((g) => g.nm).concat([midN, E[0].main]) });
+    });
+    /* 2. everything else, address by address */
     G.forEach((g) => {
-      const st = ST.test(g.nm), sh = SH.test(g.nm), put = (fn, t) => ({ fn, t });
-      if (g.dm === 9) { const t = STY[g.ds]; if (!t) { skipped++; return; } own("sensor", g.nm, { val: { r: g.ad, t } }); return; }
-      if (g.dm === 17 || g.dm === 18) { const m = /(\d{1,2})\s*$/.exec(g.nm) || /(\d{1,2})/.exec(g.nm); own("scene", g.nm, { scn: { w: g.ad, t: "u8" } }, { sn: Math.max(1, Math.min(64, m ? +m[1] : 1)) }); return; }
+      if (used.has(g.ad)) return;
+      const st = ST.test(g.nm), sh = SH.test(g.nm), put = (fn, t) => ({ fn, t }), ctxL = LT.test(g.mid);
+      if (g.dm === 9) { const t = STY[g.ds]; if (!t) { skipped++; return; } own("sensor", g.nm, { val: { r: g.ad, t } }, { names: [g.nm, g.mid] }); return; }
+      if (g.dm === 17 || g.dm === 18) { const m = /(\d{1,2})\s*$/.exec(g.nm) || /(\d{1,2})/.exec(g.nm); own("scene", g.nm, { scn: { w: g.ad, t: "u8" } }, { sn: Math.max(1, Math.min(64, m ? +m[1] : 1)), names: [g.nm, g.mid] }); return; }
       let role = null, kindHint = "";
-      if (g.dm === 1) {
+      if (g.dm === 0) {                      /* no data type in the export: the name and the group say what it is, a light is a 1 bit switch */
+        if (!sh && (LT.test(g.nm) || ctxL)) { role = put("sw", "bool"); kindHint = "light"; }
+      } else if (g.dm === 1) {
         if (g.ds === 8) { role = put("move", "bool"); kindHint = "shutter"; }
         else if ((g.ds === 7 || g.ds === 10) && (sh || /stop|stopp|step|lamelle/i.test(g.nm))) { role = put("stop", "bool"); kindHint = "shutter"; }
-        else if ((g.ds === 9 || g.ds === 19 || g.ds === 2 && BIN.test(g.nm) || BIN.test(g.nm)) && !sh && !LT.test(g.nm)) { own("binary", g.nm, { st: { r: g.ad, t: "bool" } }, { cls: cls(g.nm) }); return; }
+        else if ((g.ds === 9 || g.ds === 19 || BIN.test(g.nm)) && !sh && !LT.test(g.nm)) { own("binary", g.nm, { st: { r: g.ad, t: "bool" } }, { cls: cls(g.nm), names: [g.nm, g.mid] }); return; }
         else if (!sh && g.ds !== 8) { role = put("sw", "bool"); kindHint = "light"; }
       } else if (g.dm === 5 && (g.ds === 1 || g.ds === 0)) { role = put(sh ? "pos" : "dim", "percent"); kindHint = sh ? "shutter" : "light"; }
       if (!role) { skipped++; return; }
-      const key = g.ad.split("/").slice(0, 2).join("/") + "|" + (kindHint === "shutter" ? "s|" : "l|") + base(g.nm).toLowerCase();
-      if (!groups.has(key)) { const d = { inc: true, kind: kindHint === "shutter" ? "shutter" : "switch", name: base(g.nm), s: {}, names: [] }; groups.set(key, d); out.push(d); }
-      const d = groups.get(key); d.names.push(g.nm); if (role.fn === "dim") d.kind = "light"; if (d.kind === "switch" && LT.test(g.nm)) d.kind = "light";
+      const key = g.mk + "|" + (kindHint === "shutter" ? "s|" : "l|") + base(g.nm).toLowerCase();
+      if (!groups.has(key)) { const d = { inc: true, kind: kindHint === "shutter" ? "shutter" : "switch", name: base(g.nm), s: {}, names: [g.mid, g.main] }; groups.set(key, d); out.push(d); }
+      const d = groups.get(key); d.names.push(g.nm); if (role.fn === "dim") d.kind = "light"; if (d.kind === "switch" && (LT.test(g.nm) || ctxL)) d.kind = "light";
       const sl = d.s[role.fn] = d.s[role.fn] || { t: role.t }, slot = st && ["sw", "dim", "pos"].includes(role.fn) ? "r" : "w";
       if (!sl[slot]) sl[slot] = g.ad; else if (!sl[slot === "w" ? "r" : "w"] && ["sw", "dim", "pos"].includes(role.fn)) sl[slot === "w" ? "r" : "w"] = g.ad;
     });
-    const items = out.filter((d) => { const adr = Object.values(d.s).flatMap((f) => [f.w, f.r]).filter(Boolean); if (!adr.length) return false; if (adr.every((a) => have.has(a))) { dup++; return false; } return true; }).slice(0, Math.max(0, 200 - this._kdList().length));
-    items.forEach((d) => { const hay = (d.names || [d.name]).join(" ").toLowerCase(), r = rooms.find((x) => x.name && hay.includes(String(x.name).toLowerCase())); d.room = r ? r.id : ""; if (d.kind === "switch" && Object.values(d.s).length === 0) d.kind = "switch"; });
-    return { items, skipped, dup };
+    const room = Math.max(0, 200 - this._kdList().length);
+    const items = out.filter((d) => { const adr = Object.values(d.s).flatMap((f) => [f.w, f.r]).filter(Boolean); if (!adr.length) return false; if (adr.every((a) => have.has(a))) { dup++; return false; } return true; });
+    let nd = 0; const kept = items.filter((d) => d.kind === "thermostat" || ++nd <= room);
+    kept.forEach((d) => { const hay = (d.names || [d.name]).join(" ").toLowerCase(), r = rooms.find((x) => x.name && hay.includes(String(x.name).toLowerCase())); d.room = r ? r.id : ""; });
+    const tmk = new Set(); kept.forEach((d) => { if (d.kind === "thermostat") Object.values(d.s).forEach((f) => { const a = f.w || f.r; if (a) tmk.add(a.split("/").slice(0, 2).join("/")); }); });
+    kept.forEach((d) => { if (d.kind !== "thermostat") { const a = Object.values(d.s).map((f) => f.w || f.r).find(Boolean); if (a && tmk.has(a.split("/").slice(0, 2).join("/"))) d.inc = false; } });   /* the rest of a thermostat group (auto mode, ...) is not added unless you switch it on */
+    kept.sort((p, q) => (p.kind === "thermostat" ? 0 : 1) - (q.kind === "thermostat" ? 0 : 1));
+    return { items: kept, skipped, dup };
   }
   _kdSTypes() { return [["temp", "Temperature · 9.001"], ["humidity", "Humidity · 9.007"], ["percent", "Percent · 5.001"], ["lux", "Brightness lux · 9.004"], ["power", "Power W · 9.024"], ["ppm", "CO₂ ppm · 9.008"], ["speed", "Wind m/s · 9.005"], ["u8", "1 byte · 5.010"], ["s8", "Signed · 6.010"]]; }
   _kdList() { return Array.isArray(this._c.kd) ? this._c.kd.filter((d) => d && d.id && d.kind) : []; }
