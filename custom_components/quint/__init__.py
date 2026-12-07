@@ -13,7 +13,7 @@ from .const import DOMAIN, PANEL_PATH, STATIC_URL, VERSION
 from .neon import async_setup_neon, async_unload_neon
 from .updater import QuintUpdater, read_disk_version
 from .push import QuintPush
-from .knx import FUNCS as KNX_FUNCS, QuintKnx, clean_kt, is_ga
+from .knx import FUNCS as KNX_FUNCS, KD_KINDS, QuintKnx, clean_kd, clean_kt, is_ga
 from .util import clean_perms, clean_thermo_cond, clean_thermo_map, guess_thermo, is_newer, thermo_call, thermo_cond_ok, valid_image, valid_new_user
 
 
@@ -50,6 +50,8 @@ class QuintConfigView(HomeAssistantView):
             data["thermo"]["cond"] = clean_thermo_cond(data["thermo"].get("cond"))
         if "kt" in data:
             data["kt"] = clean_kt(data["kt"])
+        if "kd" in data:
+            data["kd"] = clean_kd(data["kd"])
         await self._store.async_save(data)
         knx = (self._hass.data.get(DOMAIN, {}) if self._hass else {}).get("knx")
         if knx is not None:
@@ -280,6 +282,24 @@ class QuintKnxView(HomeAssistantView):
         if not isinstance(body, dict):
             return self.json_message("Bad request", 400)
         cfg = await self._store.async_load() or {}
+        if body.get("device"):
+            dv = next((x for x in cfg.get("kd") or [] if x.get("id") == body.get("device")), None)
+            fn = str(body.get("function", ""))
+            spec = KD_KINDS.get((dv or {}).get("kind"), {}).get(fn)
+            sl = ((dv or {}).get("s") or {}).get(fn)
+            if not spec or not spec[1] or not sl or not is_ga(sl.get("w")):
+                return self.json_message("No group address to write for this function", 400)
+            val = body.get("value")
+            if fn == "scn":
+                try:
+                    if not 0 <= int(val) <= 63:
+                        raise ValueError
+                except (TypeError, ValueError):
+                    return self.json_message("Scene number is 1 to 64", 400)
+            try:
+                return self.json(await self._knx.async_send(sl["w"], sl.get("t", spec[0]), val))
+            except HomeAssistantError as err:
+                return self.json_message(str(err), 400)
         t = next((x for x in cfg.get("kt") or [] if x.get("id") == body.get("thermostat")), None)
         fn = str(body.get("function", ""))
         sl = ((t or {}).get("s") or {}).get(fn)

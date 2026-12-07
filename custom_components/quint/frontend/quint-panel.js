@@ -101,12 +101,12 @@ const SET_I = {
   cards: ic('<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M12 8v8M8 12h8"/>'),
 };
 SET_I.security = SV.security.i;
-SET_I.thermo = ic('<path d="M14 14.8V5a2 2 0 0 0-4 0v9.8a4 4 0 1 0 4 0z"/><path d="M12 9v7"/>'); SET_I.knxt = SET_I.thermo; SET_I.wall = ICONS.camera; SET_I.updates = ic('<path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 4v5h-5"/>'); SET_I.access = ICONS.door; SET_I.rdev = ICONS.plug; SET_I.srooms = ICONS.door; SET_I.users = ic('<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5"/><path d="M17 5.5a3.2 3.2 0 0 1 0 6M18.5 14.8c1.9.7 3.1 2.4 3.5 5.2"/>');  SET_I.autos = SV.automations.i; SET_I.bg = PALETTE_I; SET_I.rphoto = ICONS.camera; SET_I.tiles = TILES_I; SET_I.intercom = SV.intercom.i; SET_I.scenes = SCENE_I;
+SET_I.thermo = ic('<path d="M14 14.8V5a2 2 0 0 0-4 0v9.8a4 4 0 1 0 4 0z"/><path d="M12 9v7"/>'); SET_I.knxt = SET_I.thermo; SET_I.knxd = SET_I.thermo; SET_I.wall = ICONS.camera; SET_I.updates = ic('<path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 4v5h-5"/>'); SET_I.access = ICONS.door; SET_I.rdev = ICONS.plug; SET_I.srooms = ICONS.door; SET_I.users = ic('<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5"/><path d="M17 5.5a3.2 3.2 0 0 1 0 6M18.5 14.8c1.9.7 3.1 2.4 3.5 5.2"/>');  SET_I.autos = SV.automations.i; SET_I.bg = PALETTE_I; SET_I.rphoto = ICONS.camera; SET_I.tiles = TILES_I; SET_I.intercom = SV.intercom.i; SET_I.scenes = SCENE_I;
 const SHADE_DC = ["shutter", "blind", "curtain", "shade", "awning", "window"];
 const SEC_BS = ["door", "window", "opening", "garage_door", "lock", "occupancy", "motion", "tamper"];
 const OFF = ["off", "unavailable", "unknown", "standby", "closed", "locked", "idle"];
 const KEY = "quint_cfg";
-const VER = "1.86.0";
+const VER = "1.87.0";
 const HOLD_MS = 1000;
 // z = how much a tile and its contents are scaled, m = how wide its column is (small sizes keep a little more room so the text still fits)
 const BELL_I = ic('<path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/>');
@@ -1531,6 +1531,15 @@ class QuintDashboard extends HTMLElement {
     else if (a === "thclr") { const m = { ...(this._thOpts().map || {}) }, cm = { ...(this._thOpts().cond || {}) }; delete m[v]; delete cm[v]; c.thermo = { ...(c.thermo || {}), map: m, cond: cm }; this._last = null; }
     else if (a === "thscan") { this._thScan(v); return; }
     else if (a === "ktadd") { const L = this._ktList(); if (L.length >= 20) return; let id; do id = "k" + Math.random().toString(36).slice(2, 8); while (L.some((t) => t.id === id)); c.kt = [...L, { id, name: "Thermostat " + (L.length + 1), room: "", s: {} }]; this._pick = { ...(this._pick || {}), ktsel: id }; this._kxt = 0; this._last = null; }
+    else if (a === "kdadd") {
+      const L = this._kdList(); if (L.length >= 200) return; let id; do id = "d" + Math.random().toString(36).slice(2, 8); while (L.some((x) => x.id === id));
+      const nm = Object.fromEntries(this._kdKinds()), x = { id, kind: v, name: nm[v] + " " + (L.filter((y) => y.kind === v).length + 1), room: "", home: true, s: {} };
+      if (v === "scene") x.sn = 1; if (v === "sensor") x.unit = ""; if (v === "binary") x.cls = "generic";
+      c.kd = [...L, x]; this._pick = { ...(this._pick || {}), kdsel: id }; this._kxt = 0; this._last = null;
+    }
+    else if (a === "kddel") { c.kd = this._kdList().filter((x) => x.id !== v); this._last = null; }
+    else if (a === "kdhome") { const x = this._kdList().find((y) => y.id === v); if (x) x.home = x.home === false; c.kd = this._kdList(); this._last = null; }
+    else if (a === "kdhide") { const h = c.hide || []; c.hide = h.includes(v) ? h.filter((i) => i !== v) : [...h, v]; this._last = null; }
     else if (a === "ktdel") { c.kt = this._ktList().filter((t) => t.id !== v); this._last = null; }
     else if (a === "seca") { const o = this._secOpts(), cur = o.atypes.includes(v) ? o.atypes.filter((k) => k !== v) : [...o.atypes, v]; c.sec = { ...(c.sec || {}), atypes: cur }; if (this._saf && !cur.includes(this._saf)) this._saf = ""; this._last = null; }
     else if (a === "secb") { c.sec = { ...(c.sec || {}), [v]: !(v === "adminOnly" ? this._secOpts().adminOnly : this._secOpts()[v]) }; this._last = null; }
@@ -1597,7 +1606,7 @@ class QuintDashboard extends HTMLElement {
     if (d.sdq !== undefined && this._sd) { this._sd.q = t.value.toLowerCase(); this._draw(true); }
     if (d.pbr) { this._bgLocal({ [d.pbr]: +t.value }); }
     if (d.dfilter !== undefined) { this._dflt = t.value; this._draw(true); }
-    if (d.slider && t.parentNode && t.parentNode.classList && t.parentNode.classList.contains("dbs")) t.parentNode.style.setProperty("--v", Math.max(0, Math.min(100, ((+t.value - +t.min) / (+t.max - +t.min)) * 100)) + "%");
+    if ((d.slider || d.kds) && t.parentNode && t.parentNode.classList && t.parentNode.classList.contains("dbs")) t.parentNode.style.setProperty("--v", Math.max(0, Math.min(100, ((+t.value - +t.min) / (+t.max - +t.min)) * 100)) + "%");
   }
   async _loadCfg() {
     try {
@@ -1923,7 +1932,7 @@ class QuintDashboard extends HTMLElement {
     try { await this._h.callApi("POST", "quint/knx", { thermostat: id, function: fn, value: val }); } catch (e) { this._toast("KNX: " + this._err(e, "could not send")); this._kxPoll(true); }
   }
   async _kxPoll(force) {
-    if (!this._ktList().length || !this._h || !this._h.callApi) return;
+    if ((!this._ktList().length && !this._kdList().length) || !this._h || !this._h.callApi) return;
     if (this._kxBusy && !force) return; this._kxBusy = true;
     const t0 = Date.now();
     try {
@@ -1936,7 +1945,7 @@ class QuintDashboard extends HTMLElement {
       }
     } catch (e) {} finally { this._kxBusy = false; }
   }
-  _kxTick() { if (!this._ktList().length) return; const n = Date.now(); if (n - (this._kxt || 0) > 4000) { this._kxt = n; this._kxPoll(); } }
+  _kxTick() { if (!this._ktList().length && !this._kdList().length) return; const n = Date.now(); if (n - (this._kxt || 0) > 4000) { this._kxt = n; this._kxPoll(); } }
   _ktCard(t) {
     const E = (x) => this._esc(x), g = (fn) => this._ktVal(t, fn), can = (fn) => !!(((t.s || {})[fn] || {}).w), o = this._thOpts(), lim = this._ktLim(t), has = (fn) => !!(t.s || {})[fn];
     const cur = g("temp"), tg = g("target"), onv = g("onoff"), off = onv === 0, heat = g("heat_st") === 1, cool = g("cool_st") === 1, hum = g("hum");
@@ -1974,6 +1983,69 @@ class QuintDashboard extends HTMLElement {
   }
   /* the own thermostats of a room (or all of them) as cards */
   _ktCards(rid) { const L = this._ktList().filter((t) => (rid ? t.room === rid : true)); return L.length ? `<div class="ktg">${L.map((t) => this._ktCard(t)).join("")}</div>` : ""; }
+
+  /* ---------- own KNX devices from group addresses: light, switch, shutter, sensor, contact, button and scene ---------- */
+  /* c.kd = [{id, kind, name, room, home, s: {function: {w: write address, r: status address, t: type}}, unit, cls, sn}] */
+  _kdKinds() { return [["light", "Light"], ["switch", "Switch"], ["shutter", "Shutter"], ["sensor", "Sensor"], ["binary", "Contact"], ["button", "Button"], ["scene", "Scene"]]; }
+  /* [function, name, can be written, hint, default type] */
+  _kdFns(kind) {
+    return { light: [["sw", "On / off", 1, "1 bit (DPT 1.001): switches the light on and off", "bool"], ["dim", "Brightness", 1, "1 byte percent (DPT 5.001): the dimming value, 0 to 100 %", "percent"]],
+      switch: [["sw", "On / off", 1, "1 bit (DPT 1.001): switches on and off", "bool"]],
+      shutter: [["move", "Up / down", 1, "1 bit (DPT 1.008): 0 = up, 1 = down", "bool"], ["stop", "Stop", 1, "1 bit (DPT 1.007): stops the movement", "bool"], ["pos", "Position", 1, "percent (DPT 5.001): 0 % = fully open, 100 % = fully closed. The status address tells the real position", "percent"]],
+      sensor: [["val", "Value", 0, "the measured value: choose its type on the right", "temp"]],
+      binary: [["st", "State", 0, "1 bit: 1 = open, motion or alarm", "bool"]],
+      button: [["btn", "Press", 1, "1 bit: sends a 1 when the button is tapped", "bool"]],
+      scene: [["scn", "Scene", 1, "one scene address (DPT 17.001): sends the scene number below", "u8"]] }[kind] || [];
+  }
+  _kdSTypes() { return [["temp", "Temperature · 9.001"], ["humidity", "Humidity · 9.007"], ["percent", "Percent · 5.001"], ["lux", "Brightness lux · 9.004"], ["power", "Power W · 9.024"], ["ppm", "CO₂ ppm · 9.008"], ["speed", "Wind m/s · 9.005"], ["u8", "1 byte · 5.010"], ["s8", "Signed · 6.010"]]; }
+  _kdList() { return Array.isArray(this._c.kd) ? this._c.kd.filter((d) => d && d.id && d.kind) : []; }
+  _kdSel() { const L = this._kdList(), k = (this._pick || {}).kdsel; return L.find((x) => x.id === k) || L[0] || null; }
+  _kdVal(d, fn) { const sl = (d.s || {})[fn]; if (!sl) return null; const src = sl.r || sl.w, v = src ? (this._kx || {})[src] : null; return v == null ? null : +v; }
+  async _kdSet(id, fn, v) {
+    const d = this._kdList().find((x) => x.id === id), sl = d && (d.s || {})[fn]; if (!sl || !sl.w) return;
+    const val = sl.t === "bool" ? (+v ? 1 : 0) : +v; this._kxW = Date.now();
+    if (!sl.r && ["sw", "dim", "pos"].includes(fn)) { this._kx = { ...(this._kx || {}), [sl.w]: val }; this._last = null; this._draw(true); }
+    try { await this._h.callApi("POST", "quint/knx", { device: id, function: fn, value: val }); } catch (e) { this._toast("KNX: " + this._err(e, "could not send")); this._kxPoll(true); }
+  }
+  /* one KNX device as a dashboard tile (the same look and size as the tiles of Home Assistant devices) */
+  _kdTile(d) {
+    const E = (x) => this._esc(x), nm = E(d.name || "KNX device"), g = (fn) => this._kdVal(d, fn), has = (fn) => !!(d.s || {})[fn], can = (fn) => !!((d.s || {})[fn] || {}).w;
+    const act = (fn, v) => (can(fn) ? `data-kd="${E(d.id)}|${fn}|${v}"` : ""), offl = this._kxOk === false;
+    const hdr = (ico, state, a) => `<div class="dbh" ${a || ""}><i class="dbi">${ico}</i><span class="dbn"><b>${nm}</b><small>${E(offl ? "KNX offline" : state)}</small></span></div>`;
+    const tile = (cls, inner, on, col) => `<div class="bc dbt ${cls} ${on && !offl ? "on" : ""} ${offl ? "off" : ""}" data-id="kd:${E(d.id)}" style="--c:${col}">${inner}</div>`;
+    const sl = (v, fn) => `<div class="dbs" style="--v:${Math.max(0, Math.min(100, v))}%"><input type=range min=0 max=100 value=${Math.round(v)} data-kds="${E(d.id)}|${fn}"></div>`;
+    const k = d.kind;
+    if (k === "light" || k === "switch") {
+      const S = k === "light" ? SV.lights : DEVS, sw = g("sw"), dv = g("dim"), on = sw != null ? sw === 1 : dv != null && dv > 0, pct = dv != null ? Math.round(dv) : on ? 100 : 0;
+      const tog = has("sw") ? act("sw", on ? 0 : 1) : act("dim", on ? 0 : 100);
+      const state = on ? (dv != null && has("dim") ? pct + "%" : "On") : sw == null && dv == null ? "–" : "Off";
+      return k === "light" && can("dim") ? tile("dl", hdr(S.i, state, tog) + sl(on ? pct : 0, "dim"), on, S.c) : tile("d1", hdr(S.i, state, tog), on, S.c);
+    }
+    if (k === "shutter") {
+      const S = SV.shades, p = g("pos"), op = p != null ? Math.round(100 - p) : null, state = op == null ? "–" : op >= 100 ? "Open" : op <= 0 ? "Closed" : "Open " + op + "%";
+      const b = (fn, v, ico) => (can(fn) ? `<button ${act(fn, v)}>${ico}</button>` : ""), btns = b("move", 0, "▲") + b("stop", 1, "■") + b("move", 1, "▼");
+      const slider = can("pos") ? sl(op != null ? op : 0, "pos") : "";
+      return tile(slider && btns ? "dk" : "dc", hdr(S.i, state) + slider + (btns ? `<div class="dbb">${btns}</div>` : ""), op != null && op > 0, S.c);
+    }
+    if (k === "sensor") {
+      const v = g("val"), t = ((d.s || {}).val || {}).t || "temp", un = d.unit || { temp: "°C", humidity: "%", percent: "%", lux: "lx", power: "W", ppm: "ppm", speed: "m/s" }[t] || "";
+      const S = ["temp", "humidity"].includes(t) ? SV.climate : t === "lux" ? SV.lights : DEVS;
+      return tile("d1", hdr(S.i, v == null ? "No value yet" : this._fmt(Math.round(v * 10) / 10) + (un ? " " + un : "")), v != null, S.c);
+    }
+    if (k === "binary") {
+      const v = g("st"), cl = d.cls || "generic", L = { generic: ["On", "Off"], door: ["Open", "Closed"], window: ["Open", "Closed"], motion: ["Motion", "Clear"], presence: ["Present", "Empty"], smoke: ["Alarm", "OK"], water: ["Wet", "Dry"] }[cl] || ["On", "Off"];
+      const ico = ["door", "window"].includes(cl) ? ICONS.door : ["motion", "presence"].includes(cl) ? DB_PERSON : ["smoke", "water"].includes(cl) ? DB_WARN : DEVS.i, act1 = v === 1;
+      const tone = act1 ? (["smoke", "water"].includes(cl) ? "bad" : ["door", "window"].includes(cl) ? "warn" : "") : "";
+      return tile("d1 " + tone, hdr(ico, v == null ? "No value yet" : L[act1 ? 0 : 1]), act1 && !tone, "#8d9ab8");
+    }
+    if (k === "button") return tile("d1", hdr(PLAY_I, "Tap", act("btn", 1)), false, "#8d9ab8");
+    return tile("d1", hdr(PLAY_I, "Scene " + (d.sn || 1), act("scn", (d.sn || 1) - 1)), false, "#e8c98f");
+  }
+  /* the KNX devices of a room, or the ones that are on the home page */
+  _kdSection(rid, side) {
+    const L = this._kdList().filter((d) => (rid ? d.room === rid : d.home !== false && (!d.room || this._rmOk(d.room))));
+    return L.length ? this._dbGroup("KNX", "kd:" + (rid || "home"), L.map((d) => this._kdTile(d)), side || 0) : "";
+  }
 
   /* ---------- security card: alarm panels, locks, doors, windows, motion, smoke and leaks in one card ---------- */
   /* ready-made card contents: the parts a new Security card starts with */
@@ -2315,7 +2387,7 @@ class QuintDashboard extends HTMLElement {
   _click(e) {
     if (this._mv && this._mv.carry) return this._carryClick(e);
     if (this._sup && Date.now() < this._sup) return;
-    const t = e.composedPath().find((n) => n.dataset && (n.dataset.go || n.dataset.kx || n.dataset.sa || n.dataset.sp || n.dataset.sx || n.dataset.ab || n.dataset.more || n.dataset.md || n.dataset.dsh || n.dataset.act || n.dataset.tog || n.dataset.cc || n.dataset.tpl || n.dataset.s || n.dataset.cam || n.dataset.sc !== undefined || n.dataset.ic || n.dataset.pers || n.dataset.h3d || n.dataset.pic || n.dataset.pin || n.dataset.more || n.dataset.ntf || n.dataset.pb || n.dataset.pick || n.dataset.rimgb || n.dataset.um || n.dataset.out));
+    const t = e.composedPath().find((n) => n.dataset && (n.dataset.go || n.dataset.kx || n.dataset.kd || n.dataset.sa || n.dataset.sp || n.dataset.sx || n.dataset.ab || n.dataset.more || n.dataset.md || n.dataset.dsh || n.dataset.act || n.dataset.tog || n.dataset.cc || n.dataset.tpl || n.dataset.s || n.dataset.cam || n.dataset.sc !== undefined || n.dataset.ic || n.dataset.pers || n.dataset.h3d || n.dataset.pic || n.dataset.pin || n.dataset.more || n.dataset.ntf || n.dataset.pb || n.dataset.pick || n.dataset.rimgb || n.dataset.um || n.dataset.out));
     if (!t) return;
     const d = t.dataset;
     if ((d.cc || d.s || (d.tog && !d.tog.startsWith("menu"))) && !this._admin()) return;
@@ -2325,6 +2397,7 @@ class QuintDashboard extends HTMLElement {
     if (d.ab) return this._abKey(d.ab);
     if (d.more && d.more.includes(".")) return this._moreInfo(d.more);   // an entity id has a dot; "open", "close" and "bg" belong to the menu
     if (d.kx) { const [id, fn, ...v] = d.kx.split("|"); return this._kxSet(id, fn, v.join("|")); }
+    if (d.kd) { const [id, fn, ...v] = d.kd.split("|"); return this._kdSet(id, fn, v.join("|")); }
     if (d.out) return this._signOut();
     if (d.md) return this._moreInfo(d.md);
     if (d.dsh) { if (d.dsh === "bg" && e.composedPath()[0] !== t) return; this._dsh = d.dsh === "bg" || d.dsh === "close" ? null : d.dsh; return this._draw(true); }
@@ -2437,6 +2510,26 @@ class QuintDashboard extends HTMLElement {
       else if (["min", "max", "step"].includes(k)) { if (val === "" || !Number.isFinite(+val)) delete t[k]; else t[k] = +val; }
       this._c.kt = L; this._save(); this._last = null; this._draw(true); return;
     }
+    if (adm && d.kdn !== undefined) {
+      const L = this._kdList(), x = L.find((y) => y.id === d.kdid); if (!x) return;
+      const k = d.kdn, val = e.target.value.trim();
+      if (k === "name") x.name = val.replace(/[<>&"'\\]/g, "").slice(0, 40); else if (k === "room") x.room = val;
+      else if (k === "unit") x.unit = val.replace(/[<>&"'\\]/g, "").slice(0, 8); else if (k === "cls") x.cls = val;
+      else if (k === "sn") x.sn = Math.max(1, Math.min(64, parseInt(val, 10) || 1));
+      this._c.kd = L; this._save(); this._last = null; this._draw(true); return;
+    }
+    if (adm && d.kdg !== undefined) {
+      const L = this._kdList(), x = L.find((y) => y.id === d.kdid); if (!x) return;
+      const [fn, k] = d.kdg.split("|"), v = e.target.value.trim().toLowerCase(), F = this._kdFns(x.kind).find((f) => f[0] === fn); if (!F) return;
+      x.s = { ...(x.s || {}) }; const sl = { ...(x.s[fn] || {}) };
+      if (k === "t") { if (this._kdSTypes().some((y) => y[0] === v)) sl.t = v; }
+      else if (!v) delete sl[k];
+      else if (this._ktGA(v)) sl[k] = v;
+      else { this._toast("Use a group address like 1/1/5"); this._last = null; this._draw(true); return; }
+      if (!sl.w && !sl.r) delete x.s[fn]; else { sl.t = sl.t || F[4]; x.s[fn] = sl; }
+      this._c.kd = L; this._save(); this._kxt = 0; this._last = null; this._draw(true); return;
+    }
+    if (adm && d.kdmap !== undefined) { if (e.target.value) this._c.map[d.kdmap] = e.target.value; else delete this._c.map[d.kdmap]; this._save(); this._last = null; this._draw(true); return; }
     if (adm && d.kts !== undefined) {
       const L = this._ktList(), t = L.find((x) => x.id === d.ktid); if (!t) return;
       const [fn, k] = d.kts.split("|"), v = e.target.value.trim().toLowerCase(), F = this._KF().find((f) => f[0] === fn); if (!F) return;
@@ -2460,6 +2553,7 @@ class QuintDashboard extends HTMLElement {
     }
     if (adm && d.thl) { const th = (this._c.thermo = { ...(this._c.thermo || {}) }); th.names = { ...(th.names || {}), [d.thl]: t.value.trim().replace(/['"<>\\&]/g, "").slice(0, 20) }; this._save(); this._draw(true); return; }
     if (adm && d.svct) { this._c.svcTitle = this._c.svcTitle || {}; this._c.svcTitle[d.svct] = t.value.trim().replace(/['"<>\\&]/g, "").slice(0, 24); this._save(); this._draw(true); return; }
+    if (d.kds) { const [id, fn] = d.kds.split("|"); this._kdSet(id, fn, fn === "pos" ? 100 - +t.value : +t.value); return; }
     if (d.slider) { const [dom, srv, key, div] = d.slider.split("|"); this._h.callService(dom, srv, { entity_id: d.e, [key]: +t.value / +div }); }
     if (adm && d.rname !== undefined) { this._c.rooms[+d.rname].name = t.value; this._save(); }
     if (adm && d.fname !== undefined) { this._c.floors[+d.fname].name = t.value.slice(0, 24); this._save(); }
@@ -3959,7 +4053,7 @@ class QuintDashboard extends HTMLElement {
     let any = parts.length > 0; if (mxo.on && (!phone || frp)) { bento = this._mxBuild(keys, partsOf, addMx); any = !!bento; }
     if (!any) bento = phone ? "" : '<div class="bc">Nothing to show yet.</div>';
     const add = mxo.on && !phone ? "" : adm ? `<div class="grid addg"><div class="tile add" data-cc="open:home"><div class="bdg" style="--c:#8d9ab8">＋</div><div class="nm">Add card</div></div></div>` : "";
-    if (!phone) bento += this._devSection(false);
+    if (!phone) bento += this._devSection(false) + this._kdSection(null, 0);
     if (phone) return this._homePhone({ house: this._h3dHome() ? this._h3dBox("phone") : "", g: g + (who ? ", " + E(who) : ""), date, sc: frp ? [] : sc, fr: frp, bento: bento + add, hasFav: any || adm, cr });
     return `<div class="home"><div class="hh">${this._brand()}</div><div class="hgr gr">${g}${who ? ", " + E(who) : ""}</div>${this._h3dSwitch() ? `<div class="h3swr">${this._h3dSwitch()}</div>` : ""}<div class="hall" data-hz="a">${bento}${add}</div>${cr ? `<div class="crm">${cr}</div>` : ""}</div>`;
   }
@@ -4079,7 +4173,7 @@ class QuintDashboard extends HTMLElement {
       menu = `<div class="mxs g dbd" style="${this._mxStyle(2)}">${cl.join("")}</div>`;
     }
     if (o.houseFull) hero = "";
-    return `<div class="home phh"><div class="phero ${o.houseFull ? "ph3" : ""}" data-id="ph:hero"><div class="hgr2">${o.g}</div>${hero}${clk}</div>${o.houseFull ? `${o.sw ? `<div class="h3swr">${o.sw}</div>` : ""}<div class="phouse full">${o.houseFull}</div>` : ""}${o.house ? `<div class="psec"><span>3D house</span></div><div class="phouse">${o.house}</div>` : ""}${scn}<div class="psec"><span>Menu</span></div>${menu}${this._devSection(true)}<div class="psep"></div><div class="ptg sys">${sys.join("")}</div>${o.hasFav ? `<div class="psec"><span>${o.fr ? "Devices" : "Favourites"}</span></div><div class="hall" data-hz="a">${o.bento}</div>` : ""}${o.cr ? `<div class="crm">${o.cr}</div>` : ""}</div>`;
+    return `<div class="home phh"><div class="phero ${o.houseFull ? "ph3" : ""}" data-id="ph:hero"><div class="hgr2">${o.g}</div>${hero}${clk}</div>${o.houseFull ? `${o.sw ? `<div class="h3swr">${o.sw}</div>` : ""}<div class="phouse full">${o.houseFull}</div>` : ""}${o.house ? `<div class="psec"><span>3D house</span></div><div class="phouse">${o.house}</div>` : ""}${scn}<div class="psec"><span>Menu</span></div>${menu}${this._devSection(true)}${this._kdSection(null, 0)}<div class="psep"></div><div class="ptg sys">${sys.join("")}</div>${o.hasFav ? `<div class="psec"><span>${o.fr ? "Devices" : "Favourites"}</span></div><div class="hall" data-hz="a">${o.bento}</div>` : ""}${o.cr ? `<div class="crm">${o.cr}</div>` : ""}</div>`;
   }
   _roomsGrid() {
     const rs = this._rooms(), H = this._h.states, E = (t) => this._esc(t), L = this._svcs(), fl = this._c.floors || [];
@@ -4182,7 +4276,7 @@ class QuintDashboard extends HTMLElement {
     { const tl = this._roomTiles(rid), ci = sec.findIndex((h) => !/data-sk="(lights|shades|climate)"/.test(h)); sec.splice(ci < 0 ? sec.length : ci, 0, ...tl); }
     if (!sec.length) sec.push(`<div class="bc span2" data-id="a:none"><div class="lbl">Nothing in this room yet.</div></div>`);
     if (adm) sec.push(`<div class="tile add span2" data-id="a:add" data-cc="open:${rid}"><div class="bdg" style="--c:#8d9ab8">＋</div><div class="nm">Add card</div></div>`);
-    if (phone) return this._roomPhone({ room, rid, sec, lights, cl, sh, avg, chips, adm, E, L, H, has, dev: (this._ktCards(rid) ? `<div class="psec"><span>Thermostats</span></div>${this._ktCards(rid)}` : "") + (this._devRoomCards(rid).length ? `<div class="psec"><span>Devices</span></div>${this._devGrid(this._devRoomCards(rid), true)}` : "") });
+    if (phone) return this._roomPhone({ room, rid, sec, lights, cl, sh, avg, chips, adm, E, L, H, has, dev: (this._ktCards(rid) ? `<div class="psec"><span>Thermostats</span></div>${this._ktCards(rid)}` : "") + this._kdSection(rid, 0) + (this._devRoomCards(rid).length ? `<div class="psec"><span>Devices</span></div>${this._devGrid(this._devRoomCards(rid), true)}` : "") });
     let body = `<div class="abody">${sec.join("")}</div>`;
     if (this._hmx().on && this._hmx().style === "dash") {
       /* dashboard: one small tile for every device of the room */
@@ -4219,6 +4313,7 @@ class QuintDashboard extends HTMLElement {
       const sd = this.getAttribute("data-wide") === "1" ? 310 : 0; body = `<div class="abody mxr" style="${this._mxStyle(this._mxCols(cells.length, true, sd), true, sd)}">${cells.join("")}</div>`;
     }
     if (this._ktCards(rid)) body += `<div class="dvh"><span>Thermostats</span></div>${this._ktCards(rid)}`;
+    body += this._kdSection(rid, this.getAttribute("data-wide") === "1" ? 310 : 0);
     if (this._devRoomCards(rid).length) body += `<div class="dvh"><span>Devices</span></div>${this._devGrid(this._devRoomCards(rid), false)}`;
     return `<div class="area"><div class="rl">${this._brand()}<div class="cap rcap">Rooms</div>${floorBar}<div class="rlist">${list}</div><div class="ft"><span class="tm">@@T@@</span>${wx ? " · " + wx.s : ""}</div></div><div class="rm2"><div class="ah"><div><h1>${E(room.name)}</h1>${sub ? `<div class="sub">${E(sub)}</div>` : ""}</div>${lights.length ? `<div class="ahb"><button class="ob2" data-act="light.turn_off" data-e="${lights.join(",")}">All off</button></div>` : ""}</div>${chips}${body}</div></div>`;
   }
@@ -4882,7 +4977,7 @@ class QuintDashboard extends HTMLElement {
     const sec = (t, note, rows) => `<div class="ssec"><div class="shd"><span>${t}</span>${note ? `<small>${note}</small>` : ""}</div>${rows}</div>`;
     const tg = (on, a) => `<button class="sw ${on ? "on" : ""}" ${a}></button>`;
     const up = (a, v, off) => `<button class="ib2" data-s="${a}|${v}" ${off ? "disabled" : ""}>${a.endsWith("up") ? "▲" : "▼"}</button>`;
-    const tabs = !this._admin() ? [...(this._mgr() ? [["users", "Users", "add users, limit services and rooms"], ["updates", "Updates", "automatic updates and restart"]] : []), ["scenes", "Scenes", "add your own scenes"], ["ntf", "Notifications", "choose which alerts you see"], ...(this._look() ? [["rphoto", "Room photos", "pick a photo per room"], ["bg", "Background", "change it on this device"]] : [])] : [["general", "General", "title, background, layout"], ["ntf", "Notifications", "alerts for everyone"], ["pages", "Pages", "services, order, titles"], ["rooms", "Rooms", "floors, order and names"], ["rphoto", "Room photos", "background of each room"], ["devices", "Devices", "a card for every device, where it shows"], ["thermo", "Thermostat", "modes, presets, fan, KNX"], ["knxt", "KNX thermostat", "own thermostat from group addresses"], ["security", "Security", "alarm, locks, sensors, the security card"], ["rdev", "Room devices", "hide or show devices room by room"], ["srooms", "Service rooms", "hide unused rooms in each service"], ["home", "Home page", "clock, weather, services"], ["tiles", "Home tiles", "choose devices per tile"], ["wall", "Camera wall", "many cameras on one screen"], ["intercom", "Intercoms", "cameras, door, calls"], ["autos", "Automations", "choose what users can run"], ["users", "Users", "add users, limit services and rooms"], ["access", "Access", "default page and lock users"], ["h3d", "3D house", this._h3d().show ? "shown on Home" : "hidden"], ["adv", "Advanced", "auto-return, quiet hours, user limits"], ["health", "Health", this._healthSub()], ["updates", "Updates", "automatic updates and restart"], ["scenes", "Scenes", "add and edit scenes"], ["bg", "Background", "your own on this device"], ["cards", "Cards", "custom cards you added"]];
+    const tabs = !this._admin() ? [...(this._mgr() ? [["users", "Users", "add users, limit services and rooms"], ["updates", "Updates", "automatic updates and restart"]] : []), ["scenes", "Scenes", "add your own scenes"], ["ntf", "Notifications", "choose which alerts you see"], ...(this._look() ? [["rphoto", "Room photos", "pick a photo per room"], ["bg", "Background", "change it on this device"]] : [])] : [["general", "General", "title, background, layout"], ["ntf", "Notifications", "alerts for everyone"], ["pages", "Pages", "services, order, titles"], ["rooms", "Rooms", "floors, order and names"], ["rphoto", "Room photos", "background of each room"], ["devices", "Devices", "a card for every device, where it shows"], ["thermo", "Thermostat", "modes, presets, fan, KNX"], ["knxt", "KNX thermostat", "own thermostat from group addresses"], ["knxd", "KNX devices", "lights, shutters, sensors and more"], ["security", "Security", "alarm, locks, sensors, the security card"], ["rdev", "Room devices", "hide or show devices room by room"], ["srooms", "Service rooms", "hide unused rooms in each service"], ["home", "Home page", "clock, weather, services"], ["tiles", "Home tiles", "choose devices per tile"], ["wall", "Camera wall", "many cameras on one screen"], ["intercom", "Intercoms", "cameras, door, calls"], ["autos", "Automations", "choose what users can run"], ["users", "Users", "add users, limit services and rooms"], ["access", "Access", "default page and lock users"], ["h3d", "3D house", this._h3d().show ? "shown on Home" : "hidden"], ["adv", "Advanced", "auto-return, quiet hours, user limits"], ["health", "Health", this._healthSub()], ["updates", "Updates", "automatic updates and restart"], ["scenes", "Scenes", "add and edit scenes"], ["bg", "Background", "your own on this device"], ["cards", "Cards", "custom cards you added"]];
     const adm = this._admin();
     const tsSeg = (cur, attr, none) => `<div class="seg sm tsz">${Object.entries(TSIZES).map(([k, t]) => `<button class="${cur === k ? "on" : ""}" ${attr}="${attr === "data-s" ? "tsz|" : "tsd|"}${k}">${t.n}</button>`).join("")}${none ? `<button ${attr}="tsd|">Same as shared</button>` : ""}</div>`;
     const SCI = [["aurora", "Aurora", "Soft moving colours with a big clock. Shows home status and notifications"], ["night", "Starry night", "Dark sky with a moon and a dim clock. Easy on the eyes at night"], ["analog", "Classic analog", "A large analog clock with the date, home status and notifications"], ["frame", "Photo frame", "Your own saver photo slowly moving, with the time on top"], ["home", "Home overview", "The essentials at a glance: time, security, lights, temperature, music and notifications"]];
@@ -5135,6 +5230,38 @@ class QuintDashboard extends HTMLElement {
         groups.forEach(([tt, sub], gi) => { body += sec(tt, sub, this._KF().filter((f) => f[3] === gi).map(one).join("")); });
         body += sec("Preview", E(t.name || ""), `<div style="padding:4px 2px 8px;max-width:520px">${this._ktCard(t)}</div>`);
       }
+    } else if (tab === "knxd") {
+      const L = this._kdList(), x = this._kdSel(), rooms = this._rooms(), KK = this._kdKinds(), kname = Object.fromEntries(KK), H = this._h;
+      body = sec("KNX devices", L.length + " device" + (L.length === 1 ? "" : "s"),
+        `<div class="lbl" style="padding:2px 4px 10px">Add every device of your KNX project: lights, switches, shutters, sensors, contacts, buttons and scenes. Type the group addresses of the project (for example 1/1/5). Quint writes and reads through the KNX integration of Home Assistant, so no entity is needed. A device shows as a tile in its room and, if you want, on the home page.${this._kxOk === false ? ' <b style="color:#ff8a8a">The KNX integration is not running right now.</b>' : ""}</div>` +
+        `<div class="btns" style="margin:2px 0 10px">${KK.map(([k, n]) => `<button data-s="kdadd|${k}">＋ ${E(n)}</button>`).join("")}</div>` +
+        (L.length ? `<div class="seg sm" style="flex-wrap:wrap;margin:0 0 10px">${L.map((y) => `<button class="${x && y.id === x.id ? "on" : ""}" data-pick="kdsel|${E(y.id)}">${E(y.name || kname[y.kind])}</button>`).join("")}</div>` : ""));
+      if (x) {
+        const at = (k) => `data-kdn="${k}" data-kdid="${E(x.id)}"`, TY = this._kdSTypes();
+        let rows = row("Name", "shown on the tile", `<input type="text" ${at("name")} value="${E(x.name || "")}" placeholder="${E(kname[x.kind])}" style="width:200px">`) +
+          row("Room", "the tile shows in this room", `<select ${at("room")} style="width:200px"><option value="">No room</option>${rooms.map((r) => `<option value="${E(r.id)}" ${x.room === r.id ? "selected" : ""}>${E(r.name)}</option>`).join("")}</select>`) +
+          row("On the home page", "also show the tile on the home page", tg(x.home !== false, `data-s="kdhome|${E(x.id)}"`));
+        if (x.kind === "sensor") rows += row("Unit", "shown after the value; empty uses the usual unit of the type", `<input type="text" ${at("unit")} value="${E(x.unit || "")}" placeholder="°C" style="width:90px">`);
+        if (x.kind === "binary") rows += row("What it is", "the words on the tile", `<select ${at("cls")} style="width:200px">${[["generic", "On / Off"], ["door", "Door (open / closed)"], ["window", "Window (open / closed)"], ["motion", "Motion"], ["presence", "Presence"], ["smoke", "Smoke alarm"], ["water", "Water leak"]].map(([k, n]) => `<option value="${k}" ${(x.cls || "generic") === k ? "selected" : ""}>${n}</option>`).join("")}</select>`);
+        if (x.kind === "scene") rows += row("Scene number", "1 to 64 (the number of the scene in the KNX actuator)", `<input class="kn" type="text" inputmode="numeric" ${at("sn")} value="${E(x.sn || 1)}" style="width:70px">`);
+        body += sec("This " + (kname[x.kind] || "device").toLowerCase(), E(x.name || ""), rows);
+        const one = ([fn, nme, rw, hint, dt]) => {
+          const sl = (x.s || {})[fn] || {}, at2 = (k) => `data-kdg="${fn}|${k}" data-kdid="${E(x.id)}"`, v = sl.w || sl.r ? this._kdVal(x, fn) : null;
+          const ctl = `<div class="kte">${rw ? `<input type="text" ${at2("w")} value="${E(sl.w || "")}" placeholder="write 1/1/6" autocomplete="off">` : ""}<input type="text" ${at2("r")} value="${E(sl.r || "")}" placeholder="${rw ? "status 1/1/7" : "address 1/1/5"}" autocomplete="off">${x.kind === "sensor" ? `<select ${at2("t")}>${TY.map(([k, n]) => `<option value="${k}" ${(sl.t || dt) === k ? "selected" : ""}>${n}</option>`).join("")}</select>` : ""}${(sl.w || sl.r) && !["move", "stop", "btn", "scn"].includes(fn) ? `<em>${v != null ? E(String(Math.round(v * 100) / 100)) : "no value yet"}</em>` : ""}</div>`;
+          return row(nme, hint, ctl);
+        };
+        body += sec("Group addresses", "write address = where Quint sends; status address = where the device reports back (empty: the write address is followed)", this._kdFns(x.kind).map(one).join(""));
+        body += sec("Preview", E(x.name || ""), `<div style="padding:4px 2px 8px;max-width:260px"><div class="mxs g dbd" style="${this._mxStyle(1)}">${this._kdTile(x)}</div></div>`);
+        body += `<div class="btns" style="margin:6px 0 14px"><button data-s="kddel|${E(x.id)}">Delete this device</button></div>`;
+      }
+      const ents = H.entities || {}, q = (this._dflt || "").toLowerCase();
+      const kx = Object.keys(ents).filter((i) => ents[i] && ents[i].platform === "knx" && H.states[i]).sort((a, b) => this._nm(a).localeCompare(this._nm(b)));
+      const shownK = kx.filter((i) => !q || this._nm(i).toLowerCase().includes(q) || i.includes(q)).slice(0, 80);
+      body += sec("KNX devices in Home Assistant", kx.length ? kx.length + " found · they show up in Quint by themselves" : "none found",
+        `<div class="lbl" style="padding:2px 4px 10px">Devices that you made in the KNX integration of Home Assistant (Settings, Devices and services, KNX) get a tile by themselves. Here you choose the room and whether a device shows.</div>` +
+        (kx.length ? row("Search", "filter by name or entity id", `<input type="text" data-dfilter value="${E(this._dflt || "")}" placeholder="light.kitchen">`) : "") +
+        shownK.map((i) => row(E(this._nm(i)), E(i), `<div class="dcr"><div class="dcs"><select data-kdmap="${E(i)}" title="Room"><option value="">Room: as in HA</option>${rooms.map((r) => `<option value="${E(r.id)}" ${(this._c.map || {})[i] === r.id ? "selected" : ""}>${E(r.name)}</option>`).join("")}</select>${tg(!(this._c.hide || []).includes(i), `data-s="kdhide|${E(i)}"`)}</div></div>`)).join("") +
+        (kx.length > shownK.length && !q ? `<div class="lbl" style="padding:8px 4px 0">The first ${shownK.length} are shown. Search to find the others.</div>` : ""));
     } else if (tab === "security") {
       const o = this._secOpts(), S = this._h.states, all = this._secAll(), GL = Object.fromEntries(this._secParts());
       const sw = (on, a) => tg(on, `data-s="${a}"`);

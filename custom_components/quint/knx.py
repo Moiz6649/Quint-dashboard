@@ -19,8 +19,21 @@ _LOG = logging.getLogger(__name__)
 GA_RE = re.compile(r"^(\d{1,2}/\d{1,2}/\d{1,3}|\d{1,2}/\d{1,4})$")
 ENT_RE = re.compile(r"^[a-z0-9_]+\.[a-z0-9_]+$")
 ID_RE = re.compile(r"^[a-z0-9_]{1,24}$")
-TYPES = ("bool", "temp", "percent", "humidity", "mode", "u8", "s8")
-XKNX = {"temp": "temperature", "percent": "percent", "humidity": "humidity"}
+TYPES = ("bool", "temp", "percent", "humidity", "mode", "u8", "s8", "lux", "power", "ppm", "speed")
+XKNX = {"temp": "temperature", "percent": "percent", "humidity": "humidity", "lux": "illuminance", "power": "power", "ppm": "ppm", "speed": "wind_speed_ms"}
+
+# own KNX devices (light, switch, shutter, sensor ...): kind -> {function: (default type, can be written, is followed)}
+KD_KINDS = {
+    "light": {"sw": ("bool", True, True), "dim": ("percent", True, True)},
+    "switch": {"sw": ("bool", True, True)},
+    "shutter": {"move": ("bool", True, False), "stop": ("bool", True, False), "pos": ("percent", True, True)},
+    "sensor": {"val": ("temp", False, True)},
+    "binary": {"st": ("bool", False, True)},
+    "button": {"btn": ("bool", True, False)},
+    "scene": {"scn": ("u8", True, False)},
+}
+KD_SENSOR = ("temp", "humidity", "percent", "lux", "power", "ppm", "speed", "u8", "s8")
+KD_CLASSES = ("generic", "door", "window", "motion", "presence", "smoke", "water")
 
 # function -> (default type, can be written)
 FUNCS = {
@@ -70,12 +83,58 @@ def clean_kt(raw) -> list:
     return out
 
 
-def watch_map(kt) -> dict:
+def clean_kd(raw) -> list:
+    """Own KNX devices: [{id, name, room, kind, home, s: {function: {w, r, t}}, ...}]; w / r are group addresses."""
+    out = []
+    if not isinstance(raw, list):
+        return out
+    seen = set()
+    for d in raw[:200]:
+        if not isinstance(d, dict) or not ID_RE.match(str(d.get("id", ""))) or d["id"] in seen or d.get("kind") not in KD_KINDS:
+            continue
+        seen.add(d["id"])
+        kind = d["kind"]
+        slots = {}
+        for fn, sl in (d.get("s") or {}).items() if isinstance(d.get("s"), dict) else []:
+            if fn not in KD_KINDS[kind] or not isinstance(sl, dict):
+                continue
+            row = {}
+            for k in ("w", "r"):
+                v = str(sl.get(k, "")).strip().lower()
+                if is_ga(v):
+                    row[k] = v
+            if "w" in row and not KD_KINDS[kind][fn][1]:
+                del row["w"]
+            if row:
+                t = sl.get("t")
+                row["t"] = t if (t in KD_SENSOR if kind == "sensor" else t == KD_KINDS[kind][fn][0]) else KD_KINDS[kind][fn][0]
+                slots[fn] = row
+        item = {"id": d["id"], "name": str(d.get("name", ""))[:40], "room": str(d.get("room", ""))[:64], "kind": kind, "home": d.get("home") is not False, "s": slots}
+        if kind == "sensor":
+            item["unit"] = str(d.get("unit", ""))[:8]
+        if kind == "binary":
+            item["cls"] = d.get("cls") if d.get("cls") in KD_CLASSES else "generic"
+        if kind == "scene":
+            try:
+                item["sn"] = max(1, min(64, int(d.get("sn", 1))))
+            except (TypeError, ValueError):
+                item["sn"] = 1
+        out.append(item)
+    return out
+
+
+def watch_map(kt, kd=None) -> dict:
     """Group addresses to follow: {address: type}. A function without a status address follows its write address."""
     out: dict = {}
     for t in kt or []:
         for sl in (t.get("s") or {}).values():
             src = sl.get("r") or sl.get("w")
+            if is_ga(src):
+                out.setdefault(src, sl.get("t", "bool"))
+    for d in kd or []:
+        for fn, sl in (d.get("s") or {}).items():
+            spec = KD_KINDS.get(d.get("kind"), {}).get(fn)
+            src = sl.get("r") or (sl.get("w") if spec and spec[2] else None)
             if is_ga(src):
                 out.setdefault(src, sl.get("t", "bool"))
     return out
@@ -120,6 +179,8 @@ def encode(t: str, value):
         if not 0 <= n <= 100:
             raise ValueError("Needs 0 to 100")
         return round(n, 1), XKNX[t]
+    if t in ("lux", "power", "ppm", "speed"):
+        return round(n, 2), XKNX[t]
     i = int(n)
     if t == "mode":
         if not 1 <= i <= 4:
@@ -133,6 +194,8 @@ def encode(t: str, value):
         if not 0 <= i <= 255:
             raise ValueError("Needs 0 to 255")
         return [i], None
+    if t in ("lux", "power", "ppm", "speed"):
+        return round(n, 2), XKNX[t]
     raise ValueError("Unknown type")
 
 
@@ -163,7 +226,7 @@ class QuintKnx:
     async def async_sync(self, cfg: dict | None = None) -> None:
         """Follow the group addresses of the own thermostats and ask the devices for their value."""
         cfg = cfg if cfg is not None else (await self._store.async_load() or {})
-        self._watch = watch_map(cfg.get("kt"))
+        self._watch = watch_map(cfg.get("kt"), cfg.get("kd"))
         self.cache = {k: v for k, v in self.cache.items() if k in self._watch}
         if not self._watch or not self._hass.services.has_service("knx", "event_register"):
             return
