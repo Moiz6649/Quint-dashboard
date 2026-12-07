@@ -106,7 +106,7 @@ const SHADE_DC = ["shutter", "blind", "curtain", "shade", "awning", "window"];
 const SEC_BS = ["door", "window", "opening", "garage_door", "lock", "occupancy", "motion", "tamper"];
 const OFF = ["off", "unavailable", "unknown", "standby", "closed", "locked", "idle"];
 const KEY = "quint_cfg";
-const VER = "1.87.4";
+const VER = "1.87.5";
 const HOLD_MS = 1000;
 // z = how much a tile and its contents are scaled, m = how wide its column is (small sizes keep a little more room so the text still fits)
 const BELL_I = ic('<path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/>');
@@ -1822,8 +1822,8 @@ class QuintDashboard extends HTMLElement {
   /* the cards of a room: devices whose own kind (lights, shades, climate...) the room page already shows as tiles are left out */
   _devRoomCards(rid) { const L = this._svcs(); return this._devOrder(this._devList().filter((d) => d.room === rid && this._devCfg(d).room && !(this._svcOf(d.main) && L.includes(this._svcOf(d.main))))); }
   _devSection(phone) {
-    const A = this._devHome(), L = A.filter((d) => !d.kd), K = A.filter((d) => d.kd); if (!A.length) return "";
-    return (L.length ? `<div class="dvh"><span>Devices</span></div>${this._devGrid(L, phone)}` : "") + this._kdGroups(K, phone);
+    const L = this._devHome(); if (!L.length) return "";
+    return `<div class="dvh"><span>Devices</span></div>${this._devGrid(L, phone)}`;
   }
   _devState(d) {
     const H = this._h.states, id = d.main, s = H[id], dom = id.split(".")[0], a = s.attributes, st = s.state, un = a.unit_of_measurement;
@@ -5371,13 +5371,23 @@ class QuintDashboard extends HTMLElement {
         all.map((k) => row(`${SV[k].i} ${E(SV[k].n)}`, H.includes(k) ? "hidden" : "shown", tg(!H.includes(k), `data-s="svcvis|${E(k)}"`))).join(""));
     } else if (tab === "tiles") {
       const keys = ["security", "cameras", "lights", "climate", "media", "shades"].filter((k) => this._ents(k).length);
-      body = `<div class="lbl" style="margin:0 4px 14px">Choose which devices appear on each home tile. Every chosen camera becomes its own tile. Until you change a tile it stays automatic.</div>` +
+      body = `<div class="lbl" style="margin:0 4px 14px">Choose which devices appear on each home tile, and below which devices show on the home page. Every chosen camera becomes its own tile. Until you change a tile it stays automatic.</div>` +
         (keys.map((k) => {
           const all = this._ents(k).slice(0, 150), sel = new Set(this._tileIds(k)), explicit = Array.isArray((c.tiles || {})[k]);
           return sec(`${E(SV[k].n)} tile`, explicit ? `${sel.size} chosen` : "automatic",
             all.map((id) => { const r = this._rooms().find((x) => x.id === this._roomOf(id)); return row(E(this._nm(id)), `${E(r ? r.name + " · " : "")}${E(id)}`, tg(sel.has(id), `data-s="tile|${k}|${E(id)}"`)); }).join("") +
             (explicit ? `<div class="btns"><button data-s="tileauto|${k}">Back to automatic</button></div>` : ""));
-        }).join("") || sec("Tiles", "", '<div class="lbl">No devices found yet.</div>'));
+        }).join("") || sec("Tiles", "", '<div class="lbl">No devices found yet.</div>')) + (() => {
+          const all = this._devOrder(this._devList()), q = (this._dflt || "").toLowerCase(), nH = all.filter((d) => this._devCfg(d).home).length;
+          const shown = all.filter((d) => !q || this._devName(d).toLowerCase().includes(q) || d.name.toLowerCase().includes(q) || d.ids.some((i) => i.includes(q))).slice(0, 200), rooms = this._rooms();
+          return sec("Show or hide devices", `${nH} of ${all.length} shown on the home page`,
+            `<div class="lbl" style="padding:2px 4px 10px">Every device of Home Assistant and every KNX device of the KNX devices tab is listed here. Switch a device on to show it on the home page, under Devices. Off keeps it away from the home page. It still shows in its room.</div>` +
+            row("Search", "filter by name or entity id", `<input type="text" data-dfilter value="${E(this._dflt || "")}" placeholder="light.kitchen">`) +
+            `<div class="btns" style="margin:2px 0 8px"><button data-s="devbulk|home|1">Show all</button><button data-s="devbulk|home|0">Hide all</button></div>` +
+            (shown.map((d) => { const r = rooms.find((x) => x.id === d.room), sv = this._svcOf(d.main), S = d.kd ? this._kdIcon(d.kd.kind) : sv ? SV[sv] : DEVS;
+              return row(`${S.i} ${E(this._devName(d))}`, E([r ? r.name : "", d.kd ? this._kdGroup(d.kd.kind)[0] : this._devType(d)[1]].filter(Boolean).join(" · ")), tg(this._devCfg(d).home, `data-s="devcard|${E(d.key)}|home"`)); }).join("") || '<div class="lbl" style="padding:6px 4px 12px">No device found.</div>') +
+            (all.length > shown.length && !q ? `<div class="lbl" style="padding:8px 4px 0">The first ${shown.length} are shown. Search to find the others.</div>` : ""));
+        })();
     } else if (tab === "wall") {
       const w = this._wallCfg(), all = this._wallAll(), chosen = w.ids.filter((i) => all.includes(i)), H = c.svcHide || [], shown = this._wallCams().length;
       const camRow = (id, on, pos) => row(E(this._nm(id)), E(id), `${on ? `<button class="ib2" data-s="wall|up|${E(id)}" ${pos === 0 ? "disabled" : ""}>▲</button><button class="ib2" data-s="wall|dn|${E(id)}" ${pos === chosen.length - 1 ? "disabled" : ""}>▼</button>` : ""}${tg(on, `data-s="wall|cam|${E(id)}"`)}`);
