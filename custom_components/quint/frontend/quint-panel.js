@@ -106,7 +106,7 @@ const SHADE_DC = ["shutter", "blind", "curtain", "shade", "awning", "window"];
 const SEC_BS = ["door", "window", "opening", "garage_door", "lock", "occupancy", "motion", "tamper"];
 const OFF = ["off", "unavailable", "unknown", "standby", "closed", "locked", "idle"];
 const KEY = "quint_cfg";
-const VER = "1.87.6";
+const VER = "1.87.7";
 const HOLD_MS = 1000;
 // z = how much a tile and its contents are scaled, m = how wide its column is (small sizes keep a little more room so the text still fits)
 const BELL_I = ic('<path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/>');
@@ -1822,7 +1822,7 @@ class QuintDashboard extends HTMLElement {
   /* the cards of a room: devices whose own kind (lights, shades, climate...) the room page already shows as tiles are left out */
   _devRoomCards(rid) { const L = this._svcs(); return this._devOrder(this._devList().filter((d) => d.room === rid && this._devCfg(d).room && !(this._svcOf(d.main) && L.includes(this._svcOf(d.main))))); }
   _devSection(phone) {
-    const L = this._devHome().filter((d) => !(d.kd && !phone && this._kdSvc(d.kd.kind) && this._kdHomeMerge() && this._svcs().includes(this._kdSvc(d.kd.kind)))); if (!L.length) return "";
+    const L = this._devHome().filter((d) => !(d.kd && !phone && this._kdHomeMerge() && this._kdSvcOk(this._kdHomeKey(d.kd.kind)))); if (!L.length) return "";
     return `<div class="dvh"><span>Devices</span></div>${this._devGrid(L, phone)}`;
   }
   _devState(d) {
@@ -2020,7 +2020,11 @@ class QuintDashboard extends HTMLElement {
   /* the KNX devices of a list, grouped by type with a heading each: "Lighting · KNX" */
   /* the KNX lights and shades that are switched on for the home page join the lights and shades tiles of the dashboard Home */
   _kdHomeMerge() { return this._hmx().on && this._hmx().style === "dash" && !this._frPhone(); }
-  _kdHomeTiles(svc) { return this._kdHomeMerge() && this._svcs().includes(svc) ? this._devHome().filter((d) => d.kd && this._kdSvc(d.kd.kind) === svc).map((d) => this._kdTile(d.kd, this._devName(d))) : []; }
+  /* the lights / shades tile of Home exists for the KNX devices even when Home Assistant has no light or shade of its own; only a service the person switched off stays off */
+  _kdSvcOk(svc) { return !!svc && !(this._c.svcHide || []).includes(svc) && this._svOk(svc); }
+  _kdHomeTiles(svc) { return this._kdHomeMerge() && this._kdSvcOk(svc) ? this._devHome().filter((d) => d.kd && this._kdHomeKey(d.kd.kind) === svc).map((d) => this._kdTile(d.kd, this._devName(d))) : []; }
+  /* lights and shutters join the lights and shades tiles; every other KNX device has its own group of tiles ("kdev") */
+  _kdHomeKey(kind) { return this._kdSvc(kind) || "kdev"; }
   _kdSvc(kind) { return { light: "lights", shutter: "shades" }[kind] || ""; }
   /* the tiles of the KNX devices of a room that belong to a category the room page already shows (lights, shades) */
   _kdSvcTiles(rid, svc) { return this._devRoomCards(rid).filter((d) => d.kd && this._kdSvc(d.kd.kind) === svc).map((d) => this._kdTile(d.kd, this._devName(d))); }
@@ -3914,6 +3918,7 @@ class QuintDashboard extends HTMLElement {
     const k = key.slice(2), H = this._h.states, E = (t) => this._esc(t);
     if (k === "camwall" || k === "house") return [];
     if (k === "intercom") return this._icList().map((ic) => { const ring = this._ringing(ic), dr = this._icDoor(ic); return `<div class="bc dbt d1 ${ring ? "on ringing" : ""}" data-id="db:ic:${E(ic.id)}" ${this._tileGo(k)} style="--c:${SV.intercom.c}"><div class="dbh"><i class="dbi">${SV.intercom.i}</i><span class="dbn"><b>${E(this._icName(ic))}</b><small>${ring ? "Ringing" : dr ? E(dr.word) : "Ready"}</small></span></div></div>`; });
+    if (k === "kdev") return this._kdHomeTiles("kdev");
     if (["lights", "climate", "media", "shades", "security", "cameras"].includes(k)) {
       const ids = this._tileIds(k), explicit = Array.isArray((this._c.tiles || {})[k]), lim = explicit ? 40 : k === "lights" ? 8 : 12;
       const out = ids.slice(0, lim).map((i) => this._dbTile(i)).filter(Boolean).concat(k === "lights" || k === "shades" ? this._kdHomeTiles(k) : []);
@@ -3929,7 +3934,7 @@ class QuintDashboard extends HTMLElement {
     if (!this._hlayStored() && !this._frPhone() && keys.includes("b:scenes")) { keys = keys.filter((k) => k !== "b:scenes"); let j = -1; keys.forEach((k, i) => { if (k[0] === "s" || k[0] === "c") j = i; }); keys.splice(j + 1, 0, "b:scenes"); }   // not arranged yet: the scenes sit under the tiles and cards
     const add = (t, h) => { const l = segs[segs.length - 1]; if (l && l.t === t && t !== "b" && t !== "f") l.h.push(h); else segs.push({ t, h: [h] }); };
     const cards = mo.style === "cards", dash = mo.style === "dash"; this._mcd = cards;
-    if (dash) ["lights", "shades"].forEach((v) => { if (!keys.includes("s:" + v) && this._kdHomeTiles(v).length) keys.push("s:" + v); });
+    if (dash) ["lights", "shades", "kdev"].forEach((v) => { if (!keys.includes("s:" + v) && this._kdHomeTiles(v).length) { let j = -1; keys.forEach((k, i) => { if (k[0] === "s" || k[0] === "c") j = i; }); keys.splice(j + 1, 0, "s:" + v); } });
     keys.forEach((key) => {
       if (dash && key[0] === "s") { if (key === "s:more" && !this._csHas("more")) return; this._dbCells(key).forEach((h) => add("g", h)); return; }
       if (dash && key === "b:clock") { const w = this._dbWeather(); if (w) add("g", w); return; }
