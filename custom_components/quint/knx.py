@@ -8,6 +8,7 @@ Anything that has no group address can use a Home Assistant entity instead.
 """
 from __future__ import annotations
 
+import asyncio
 import logging
 import re
 
@@ -83,13 +84,18 @@ def clean_kt(raw) -> list:
     return out
 
 
+KD_MAX = 1000      # own KNX devices that can be saved (an ETS import adds hundreds at a time)
+READ_CHUNK = 20    # group addresses asked for their value in one go
+READ_PAUSE = 0.6   # seconds between two such requests, so a big project does not flood the bus
+
+
 def clean_kd(raw) -> list:
     """Own KNX devices: [{id, name, room, kind, home, s: {function: {w, r, t}}, ...}]; w / r are group addresses."""
     out = []
     if not isinstance(raw, list):
         return out
     seen = set()
-    for d in raw[:200]:
+    for d in raw[:KD_MAX]:
         if not isinstance(d, dict) or not ID_RE.match(str(d.get("id", ""))) or d["id"] in seen or d.get("kind") not in KD_KINDS:
             continue
         seen.add(d["id"])
@@ -205,6 +211,7 @@ class QuintKnx:
         self._store = store
         self.cache: dict = {}
         self._watch: dict = {}
+        self._reader = None
         self._unsub = None
 
     async def async_start(self) -> None:
@@ -218,6 +225,8 @@ class QuintKnx:
         if self._unsub:
             self._unsub()
             self._unsub = None
+        if self._reader is not None and not self._reader.done():
+            self._reader.cancel()
 
     @property
     def available(self) -> bool:
@@ -242,10 +251,19 @@ class QuintKnx:
             except Exception as err:  # the KNX integration may not be ready yet
                 _LOG.warning("Quint: could not follow %s: %s", gas, err)
         if self._hass.services.has_service("knx", "read"):
+            if self._reader is not None and not self._reader.done():
+                self._reader.cancel()
+            self._reader = self._hass.async_create_task(self._read_all(list(self._watch)))
+
+    async def _read_all(self, gas: list) -> None:
+        """Ask the devices for their value in small batches with a pause, so hundreds of addresses do not flood the KNX bus."""
+        for i in range(0, len(gas), READ_CHUNK):
             try:
-                await self._hass.services.async_call("knx", "read", {"address": list(self._watch)}, blocking=False)
+                await self._hass.services.async_call("knx", "read", {"address": gas[i:i + READ_CHUNK]}, blocking=False)
             except Exception as err:
                 _LOG.debug("Quint: knx.read failed: %s", err)
+            if i + READ_CHUNK < len(gas):
+                await asyncio.sleep(READ_PAUSE)
 
     @callback
     def _on_event(self, event) -> None:
