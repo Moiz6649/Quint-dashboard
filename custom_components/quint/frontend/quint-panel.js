@@ -107,7 +107,7 @@ const SEC_BS = ["door", "window", "opening", "garage_door", "lock", "occupancy",
 const OFF = ["off", "unavailable", "unknown", "standby", "closed", "locked", "idle"];
 const KEY = "quint_cfg";
 const KD_MAX = 1000;   /* KNX devices that can be saved (the server keeps the same number) */
-const VER = "1.89.2";
+const VER = "1.89.3";
 const HOLD_MS = 1000;
 // z = how much a tile and its contents are scaled, m = how wide its column is (small sizes keep a little more room so the text still fits)
 const BELL_I = ic('<path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/>');
@@ -450,7 +450,7 @@ textarea{width:100%;min-height:96px;background:rgba(0,0,0,.3);border:1px solid v
 .mxs.fr>.fi.k{grid-template-columns:minmax(0,1fr);gap:0}
 .bc.scs{padding:14px 14px 16px}.scsh{display:flex;align-items:center;gap:8px;font-size:12px;letter-spacing:2px;text-transform:uppercase;color:var(--mu);font-weight:600;margin:0 2px 10px}.scsh i{display:grid;place-items:center;width:16px;height:16px}.scsh i svg{width:100%;height:100%}.scsh small{margin-left:auto;letter-spacing:0;font-size:12px}
 .dbn small em{font-style:normal;color:var(--c);font-weight:600}.dbn small em.gw{color:#ff6b6b}.gtp{height:4px;border-radius:2px;background:rgba(255,255,255,.12);overflow:hidden;margin:auto 0 0;flex:none}.gtp i{display:block;height:100%;background:var(--c);border-radius:2px;transition:width .3s}
-.dbt.gt .dbn small{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}.dbb button.gtb{font-size:13px;font-weight:600;white-space:nowrap}.dbb button:disabled,.mxq:disabled,.mxc .sw:disabled{opacity:.35;cursor:default}.dbt.dc .gtp+.dbb{margin-top:10px}
+.dbt.gt .dbn small{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}.scg2{display:flex;flex-direction:column;min-width:0;overflow:hidden}.scg2 .scs2{flex:1;grid-auto-rows:minmax(44px,1fr)}.scg2 .scs .scb,.scg2 .scb{min-height:44px;padding:8px 12px}.dbt.dba[data-go]{cursor:pointer}.dbb button.gtb{font-size:13px;font-weight:600;white-space:nowrap}.dbb button:disabled,.mxq:disabled,.mxc .sw:disabled{opacity:.35;cursor:default}.dbt.dc .gtp+.dbb{margin-top:10px}
 .scs2{display:grid;grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:8px;align-items:stretch}.scs .scw{display:flex}.scs .scw .scb{flex:1}.scs .scw{min-width:0}.scs .scb{padding:11px 12px;min-height:46px}.scs .scb span{white-space:normal;line-height:1.2;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 .ptg.scq .ptl span{white-space:normal;line-height:1.15;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 .mxs.fr.lp{--fu:0px;--fg:16px;--fp:8px;margin-bottom:0}
@@ -1460,6 +1460,7 @@ class QuintDashboard extends HTMLElement {
     if (["room", "home", "both", "none"].includes(o.devNew)) c.devNew = o.devNew;
     if (o.thermo && typeof o.thermo === "object") c.thermo = o.thermo;
     if (o.sec && typeof o.sec === "object") c.sec = o.sec;
+    if ([1, 2, 3, 4, 9].includes(+o.scnCols)) c.scnCols = +o.scnCols;
     if (o.grp && typeof o.grp === "object") c.grp = { on: o.grp.on === true, ...(Array.isArray(o.grp.types) ? { types: o.grp.types.filter((x) => typeof x === "string").slice(0, 10) } : {}), ...(Array.isArray(o.grp.groups) ? { groups: o.grp.groups.filter((g) => g && typeof g === "object").slice(0, 30) } : {}) };
     if (Array.isArray(o.kt)) c.kt = o.kt.filter((t) => t && /^[a-z0-9_]{1,24}$/.test(t.id || "")).slice(0, 20);
     if (["tile", "card", "mini"].includes(o.devLook)) c.devLook = o.devLook;
@@ -1567,6 +1568,7 @@ class QuintDashboard extends HTMLElement {
     else if (a === "kdhide") { const h = c.hide || []; c.hide = h.includes(v) ? h.filter((i) => i !== v) : [...h, v]; this._last = null; }
     else if (a === "ktdel") { c.kt = this._ktList().filter((t) => t.id !== v); this._last = null; }
     else if (a === "grp") { c.grp = { ...(c.grp || {}), on: !this._grpOpts().on }; this._last = null; }
+    else if (a === "scnw") { c.scnCols = [1, 2, 3, 4, 9].includes(+v) ? +v : 0; this._last = null; }
     else if (a === "gpadd") { this._gpNew = { id: "", name: "", type: "lights", all: false, ids: [], kd: [] }; this._gpq = ""; this._gpOpen = true; }
     else if (a === "gpedit") { const g = this._grpGroups().find((x) => x.id === v); if (!g) return; this._gpNew = { ...g, ids: g.ids.slice(), kd: g.kd.slice() }; this._gpq = ""; this._gpOpen = true; }
     else if (a === "gpclose") { this._gpOpen = false; }
@@ -1868,10 +1870,15 @@ class QuintDashboard extends HTMLElement {
   _devHome() { return this._devOrder(this._devList().filter((d) => this._devCfg(d).home)); }
   /* the cards of a room: devices whose own kind (lights, shades, climate...) the room page already shows as tiles are left out */
   _devRoomCards(rid) { const L = this._svcs(); return this._devOrder(this._devList().filter((d) => d.room === rid && this._devCfg(d).room && !(this._svcOf(d.main) && L.includes(this._svcOf(d.main))))); }
+  /* the devices of the home page: the KNX devices that already sit in the lights / shades tile are not repeated */
+  _devHomeList(phone) { return this._devHome().filter((d) => !(d.kd && !phone && this._kdHomeMerge() && this._kdSvcOk(this._kdHomeKey(d.kd.kind)))); }
+  /* the phone keeps a heading for them; on the computer they are tiles of the grid itself (see _mxBuild) */
   _devSection(phone) {
-    const L = this._devHome().filter((d) => !(d.kd && !phone && this._kdHomeMerge() && this._kdSvcOk(this._kdHomeKey(d.kd.kind)))); if (!L.length) return "";
+    const L = this._devHomeList(phone); if (!L.length) return "";
     return `<div class="dvh"><span>Devices</span></div>${this._devGrid(L, phone)}`;
   }
+  /* the device tiles of the Home grid: dashboard layout = tiles, compact layout = small cells (KNX devices of the compact layout keep their own tiles below) */
+  _devTiles(dash) { const L = this._devHomeList(false).filter((d) => dash || !d.kd); return L.length ? this._devCellsA(L, false, dash ? "dash" : "mx") : []; }
   _devState(d) {
     const H = this._h.states, id = d.main, s = H[id], dom = id.split(".")[0], a = s.attributes, st = s.state, un = a.unit_of_measurement;
     if (["unavailable", "unknown"].includes(st)) return { v: "Offline", on: false };
@@ -1895,16 +1902,18 @@ class QuintDashboard extends HTMLElement {
     if (o.sort === "type") return list.slice().sort((a, b) => this._devType(a)[1].localeCompare(this._devType(b)[1]) || nm(a).localeCompare(nm(b)));
     return list.slice().sort((a, b) => nm(a).localeCompare(nm(b)));
   }
-  _devCells(list, phone) {
+  _devCells(list, phone) { return this._devCellsA(list, phone).join(""); }
+  _devCellsA(list, phone, mode) {
     const E = (t) => this._esc(t), rooms = this._rooms(), o = this._devOpts();
     return list.map((d) => {
-      const room = rooms.find((x) => x.id === d.room), cap = [o.room && room ? room.name : "", o.sub ? d.sub : ""].filter(Boolean).join(" · "), lk = this._devCfg(d).look || o.look, nm = this._devName(d);
+      const room = rooms.find((x) => x.id === d.room), cap = [o.room && room ? room.name : "", o.sub ? d.sub : ""].filter(Boolean).join(" · "), nm = this._devName(d);
+      let lk = this._devCfg(d).look || o.look; if (mode === "dash") lk = lk === "mini" ? "mini" : "tile"; else if (mode === "mx") lk = "card";
       if (d.kd) return this._kdTile(d.kd, nm);
       if (lk !== "card") return this._dbTile(d.main, false, { name: nm, note: cap, flat: lk === "mini" || !o.ctl });
       const sv = this._svcOf(d.main), S = sv ? SV[sv] : DEVS, dom = d.main.split(".")[0], r = this._devState(d);
       const tog = o.ctl && ["light", "switch", "fan", "input_boolean"].includes(dom) && r.v !== "Offline" ? this._sw(r.on, dom + ".toggle", [d.main]) : "";
       return this._mxCell("s:devices", { id: "dv:" + d.key, n: r.v, v: nm, l: cap, on: r.on, cls: "dvn" + (r.v === "Offline" ? " off" : ""), go: `data-dsh="${E(d.key)}"`, i: S.i, c: S.c, x: tog || "", nohi: true });
-    }).join("");
+    });
   }
   _devGrid(list, phone, cols) {
     if (!list.length) return "";
@@ -4150,6 +4159,7 @@ class QuintDashboard extends HTMLElement {
       return [this._mxCell(key, { id: "clock", n: date, v: "", vh: c.noClock ? (wx ? E(wx.t) : E(date)) : this._clockBlock("tl", "digital"), l: "", x: wx ? `<span class="mxwx">${wx.ic}<span>${wx.t}</span></span>` : "", go: 'data-nogo="1"', i: SV.clock.i, c: SV.clock.c })];
     }
     if (k === "groups") return this._grpTiles(true);
+    if (k === "devices") return this._devTiles(false);
     return [this._mxCell(key)];
   }
   /* the whole matrix: runs of cells become grids, scenes, the 3D house and your own cards sit full width in between */
@@ -4242,6 +4252,7 @@ class QuintDashboard extends HTMLElement {
     if (k === "intercom") return this._icList().map((ic) => { const ring = this._ringing(ic), dr = this._icDoor(ic); return `<div class="bc dbt d1 ${ring ? "on ringing" : ""}" data-id="db:ic:${E(ic.id)}" ${this._tileGo(k)} style="--c:${SV.intercom.c}"><div class="dbh"><i class="dbi">${SV.intercom.i}</i><span class="dbn"><b>${E(this._icName(ic))}</b><small>${ring ? "Ringing" : dr ? E(dr.word) : "Ready"}</small></span></div></div>`; });
     if (k === "kdev") return this._kdHomeTiles("kdev");
     if (k === "groups") return this._grpTiles(false);
+    if (k === "devices") return this._devTiles(true);
     if (["lights", "climate", "media", "shades", "security", "cameras"].includes(k)) {
       const ids = this._tileIds(k), explicit = Array.isArray((this._c.tiles || {})[k]), lim = explicit ? 40 : k === "lights" ? 8 : 12;
       const out = ids.slice(0, lim).map((i) => this._dbTile(i)).filter(Boolean).concat(k === "lights" || k === "shades" ? this._kdHomeTiles(k) : []);
@@ -4255,17 +4266,20 @@ class QuintDashboard extends HTMLElement {
     let keys = keys0.slice();
     const mo = this._hmx(), segs = [];
     if (!this._hlayStored() && !this._frPhone() && keys.includes("b:scenes")) { keys = keys.filter((k) => k !== "b:scenes"); let j = -1; keys.forEach((k, i) => { if (k[0] === "s" || k[0] === "c") j = i; }); keys.splice(j + 1, 0, "b:scenes"); }   // not arranged yet: the scenes sit under the tiles and cards
-    const add = (t, h) => { const l = segs[segs.length - 1]; if (l && l.t === t && t !== "b" && t !== "f") l.h.push(h); else segs.push({ t, h: [h] }); };
+    const seen = new Set(), add = (t, h) => {
+      if (t === "g") { const m = /data-id="([^"]+)"/.exec(h); if (m) { if (seen.has(m[1])) return; seen.add(m[1]); } }
+      const l = segs[segs.length - 1]; if (l && l.t === t && t !== "b" && t !== "f") l.h.push(h); else segs.push({ t, h: [h] }); };
     const cards = mo.style === "cards", dash = mo.style === "dash"; this._mcd = cards;
     if (this._grpOn() && !keys.includes("s:groups") && this._grpTiles(false).length) { let j = keys.findIndex((k) => k[0] === "s"); if (j < 0) j = keys.length; keys.splice(j, 0, "s:groups"); }   // the group tiles come first among the tiles
     if (dash) ["lights", "shades", "kdev"].forEach((v) => { if (!keys.includes("s:" + v) && this._kdHomeTiles(v).length) { let j = -1; keys.forEach((k, i) => { if (k[0] === "s" || k[0] === "c") j = i; }); keys.splice(j + 1, 0, "s:" + v); } });
+    if (this._devTiles(dash).length && !keys.includes("s:devices")) { let j = -1; keys.forEach((k, i) => { if (k[0] === "s" || k[0] === "c") j = i; }); keys.splice(j + 1, 0, "s:devices"); }   // every device of the home page is a tile of the grid, no heading
     keys.forEach((key) => {
       if (dash && key[0] === "s") { if (key === "s:more" && !this._csHas("more")) return; this._dbCells(key).forEach((h) => add("g", h)); return; }
       if (dash && key === "b:clock") { const w = this._dbWeather(); if (w) add("g", w); return; }
       if (cards && key === "s:more" && !this._csHas("more")) return;
       if (cards && (key[0] === "s" || (key[0] === "b" && key !== "b:house"))) partsOf(key).forEach((p) => add("g", p.h));
       else if (key === "b:clock") this._mxCells("s:clock").forEach((h) => add("g", h.replace(/data-hi="s:clock"/, 'data-hi="b:clock"')));
-      else if (key[0] === "b") partsOf(key).forEach((p) => add(p.f ? "f" : "b", p.h));
+      else if (key[0] === "b") partsOf(key).forEach((p) => add(p.g ? "g" : p.f ? "f" : "b", p.h));
       else if (key[0] === "s") this._mxCells(key).forEach((h) => add("g", h));
       else partsOf(key).forEach((p) => add("k", p.h));
     });
@@ -4274,8 +4288,16 @@ class QuintDashboard extends HTMLElement {
     if (addH) { if (big) big.h.push(addH); else segs.push({ t: "g", h: [addH] }); }
     if (this._frHome()) return this._mxFree(segs, dash);
     this._frN = 0;
-    const st = dash ? this._mxStyle(this._dbCols()) : this._mxStyle(this._mxCols(Math.max(0, ...segs.filter((g) => g.t === "g").map((g) => g.h.length)), cards), cards);
+    const nc = dash ? this._dbCols() : this._mxCols(Math.max(0, ...segs.filter((g) => g.t === "g").map((g) => g.h.length)), cards), st = this._mxStyle(nc, dash ? undefined : cards);
+    segs.forEach((g) => { g.h = g.h.map((h) => (h.includes("§SC§") ? this._scnFit(h, nc, dash) : h)); });
     return segs.map((g) => `<div class="mxs ${g.t}${cards && g.t === "g" ? " mcd" : ""}${dash && g.t === "g" ? " dbd" : ""}" style="${st}">${g.h.join("")}</div>`).join("");
+  }
+  /* how wide the Scenes tile is (columns of the grid; 0 = automatic: 2, or 3 with more than 6 scenes; 9 = the whole row) and how many rows it needs for its buttons */
+  _scnFit(h, n, dash) {
+    const cnt = +((/data-n="(\d+)"/.exec(h) || [])[1]) || 1, w = +this._c.scnCols, want = [1, 2, 3, 4, 9].includes(w) ? w : cnt > 6 ? 3 : 2, span = Math.max(1, Math.min(n, want === 9 ? n : want));
+    const per = Math.max(1, span), rows = Math.ceil(cnt / per), need = 56 + rows * 44 + (rows - 1) * 8, k = { s: 0.86, m: 1, l: 1.2 }[this._hmx().size] || 1;
+    const R = Math.max(2, dash ? Math.ceil((need + 12) / (62 * k + 12)) : Math.ceil((need + 9) / (142 * (this._z || 1) * k + 9)));
+    return h.replace("§SC§", `grid-column:span ${span};grid-row:span ${R}`).replace("§SP§", `grid-template-columns:repeat(${per},minmax(0,1fr))`);
   }
   _bento(k) { const r = this._bentoOne(k); return (Array.isArray(r) ? r : [r]).map((p) => ({ ...p, h: p.h.replace(/^<div /, `<div data-sk="${this._esc(k)}" data-hi="s:${this._esc(k)}" style="--sc:${(SV[k] || {}).c || "#8d9ab8"}" `) })); }
   _bentoOne(k) {
@@ -4396,6 +4418,10 @@ class QuintDashboard extends HTMLElement {
     const homeIdx = {}; (c.custom.home || []).forEach((it, i) => { homeIdx["c:" + (it.uid || "i" + i)] = { it, i }; });
     const partsOf = (key) => {
       const t = key.slice(2);
+      if (key === "b:scenes" && mxo0.on && !this._frHome() && !phone0) {
+        if (!sc.length) return this._admin() ? [{ g: true, h: mxo0.style === "dash" ? `<div class="bc dbt d1 dba" data-hi="b:scenes" data-id="bt:scenes" data-go='{"p":"settings","tab":"scenes"}' style="--c:#8d9ab8"><div class="dbh"><i class="dbi">＋</i><span class="dbn"><b>Add scenes</b><small>Settings → Scenes</small></span></div></div>` : `<div class="bc mxc mxadd" data-hi="b:scenes" data-id="bt:scenes" data-go='{"p":"settings","tab":"scenes"}'><div class="mxt"><i class="mxi">＋</i></div><div class="mxb"><span class="mxn">Add scenes</span><small class="mxl">Settings → Scenes</small></div></div>` }] : [];
+        return [{ g: true, h: `<div class="bc scs scg2" data-hi="b:scenes" data-id="bt:scenes" data-n="${sc.length}" style="§SC§"><div class="scsh"><i>${GRID_I}</i><span>Scenes</span><small>${sc.length}</small></div><div class="scs2" style="§SP§">${sc.map(scBtn).join("")}</div></div>` }];
+      }
       if (key === "b:scenes" && sc.length && mxo0.on && this._frHome()) return [{ h: `<div class="bc scs" data-hi="b:scenes" data-id="bt:scenes" data-fw="${sc.length > 6 ? 3 : 2}"><div class="scsh"><i>${GRID_I}</i><span>Scenes</span><small>${sc.length}</small></div><div class="scs2">${sc.map(scBtn).join("")}</div></div>`, f: true, w: 2, wide: false }];
       if (key[0] === "b") return [{ h: `<div class="bc hbt ${t === "house" ? "h3b" : ""}" data-hi="${key}" data-id="bt:${t}">${tileB[t].h}</div>`, w: tileB[t].w, wide: false }];
       if (key[0] === "s") return this._bento(t);
@@ -4417,7 +4443,7 @@ class QuintDashboard extends HTMLElement {
     let any = parts.length > 0; if (mxo.on && (!phone || frp)) { bento = this._mxBuild(keys, partsOf, addMx); any = !!bento; }
     if (!any) bento = phone ? "" : '<div class="bc">Nothing to show yet.</div>';
     const add = mxo.on && !phone ? "" : adm ? `<div class="grid addg"><div class="tile add" data-cc="open:home"><div class="bdg" style="--c:#8d9ab8">＋</div><div class="nm">Add card</div></div></div>` : "";
-    if (!phone) bento += this._devSection(false);
+    if (!phone && this._hmx().style !== "dash") { const K = this._devHomeList(false).filter((d) => d.kd); if (K.length) bento += this._devGrid(K, false); }
     if (phone) return this._homePhone({ house: this._h3dHome() ? this._h3dBox("phone") : "", g: g + (who ? ", " + E(who) : ""), date, sc: frp ? [] : sc, fr: frp, grp: frp ? "" : this._grpPhone(), bento: bento + add, hasFav: any || adm, cr });
     return `<div class="home"><div class="hh">${this._brand()}</div><div class="hgr gr">${g}${who ? ", " + E(who) : ""}</div>${this._h3dSwitch() ? `<div class="h3swr">${this._h3dSwitch()}</div>` : ""}<div class="hall" data-hz="a">${bento}${add}</div>${cr ? `<div class="crm">${cr}</div>` : ""}</div>`;
   }
@@ -5665,6 +5691,7 @@ class QuintDashboard extends HTMLElement {
         row("Clock style", "digital numbers or an analog face, for the home clock and the clock saver", `<div class="seg sm">${[["digital", "Digital"], ["analog", "Analog"]].map(([k, n]) => `<button class="${(c.cks === "analog" ? "analog" : "digital") === k ? "on" : ""}" data-s="cks|${k}">${n}</button>`).join("")}</div>`) +
         row("Tile layout", "Dashboard: one tile for each device, small tiles with a switch, a brightness bar for lights, a position bar for shades and a round gauge for climate. Compact tiles: one small tile for each service with its state and one quick button", `<div class="seg sm">${[["dash", "Dashboard"], ["tiles", "Compact tiles"]].map(([k, n]) => `<button class="${this._hmx().style === k ? "on" : ""}" data-s="hmx|mode|${k}">${n}</button>`).join("")}</div>`) +
         (this._hmx().on ? row("Tile columns", "how many tiles sit side by side. Auto fits the screen", `<div class="seg sm">${[[0, "Auto"], [2, "2"], [3, "3"], [4, "4"], [5, "5"], [6, "6"]].map(([k, n]) => `<button class="${this._hmx().cols === k ? "on" : ""}" data-s="hmx|cols|${k}">${n}</button>`).join("")}</div>`) +
+        row("Scenes width", "how wide the Scenes tile is, in tiles. Automatic is 2, or 3 with many scenes", `<div class="seg sm">${[[0, "Auto"], [1, "1"], [2, "2"], [3, "3"], [4, "4"], [9, "Full"]].map(([k, n]) => `<button class="${(this._c.scnCols || 0) === k ? "on" : ""}" data-s="scnw|${k}">${n}</button>`).join("")}</div>`) +
         row("Tile size", "the size of every tile", `<div class="seg sm">${[["s", "Small"], ["m", "Medium"], ["l", "Large"]].map(([k, n]) => `<button class="${this._hmx().size === k ? "on" : ""}" data-s="hmx|size|${k}">${n}</button>`).join("")}</div>`) : "") +
         row("Place tiles anywhere", "hold any tile, card or block for 1 second and drop it in any free spot or corner of the home page. Nothing is swapped or pushed. Off: dropping puts it in the place of another item", tg(!(c.hfree && c.hfree.off), 'data-s="hfree|off"')) +
         (!(c.hfree && c.hfree.off) ? row("Tile positions", "put every tile back in its first place", '<button class="sbtn" data-s="hfree|reset">Reset tile positions</button>') : "") +
