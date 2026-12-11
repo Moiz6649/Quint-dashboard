@@ -107,7 +107,7 @@ const SEC_BS = ["door", "window", "opening", "garage_door", "lock", "occupancy",
 const OFF = ["off", "unavailable", "unknown", "standby", "closed", "locked", "idle"];
 const KEY = "quint_cfg";
 const KD_MAX = 1000;   /* KNX devices that can be saved (the server keeps the same number) */
-const VER = "1.89.0";
+const VER = "1.89.1";
 const HOLD_MS = 1000;
 // z = how much a tile and its contents are scaled, m = how wide its column is (small sizes keep a little more room so the text still fits)
 const BELL_I = ic('<path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/>');
@@ -1463,7 +1463,7 @@ class QuintDashboard extends HTMLElement {
     if (["room", "home", "both", "none"].includes(o.devNew)) c.devNew = o.devNew;
     if (o.thermo && typeof o.thermo === "object") c.thermo = o.thermo;
     if (o.sec && typeof o.sec === "object") c.sec = o.sec;
-    if (o.grp && typeof o.grp === "object") c.grp = { on: o.grp.on === true, ...(Array.isArray(o.grp.types) ? { types: o.grp.types.filter((x) => typeof x === "string").slice(0, 10) } : {}) };
+    if (o.grp && typeof o.grp === "object") c.grp = { on: o.grp.on === true, ...(Array.isArray(o.grp.types) ? { types: o.grp.types.filter((x) => typeof x === "string").slice(0, 10) } : {}), ...(Array.isArray(o.grp.groups) ? { groups: o.grp.groups.filter((g) => g && typeof g === "object").slice(0, 30) } : {}) };
     if (Array.isArray(o.kt)) c.kt = o.kt.filter((t) => t && /^[a-z0-9_]{1,24}$/.test(t.id || "")).slice(0, 20);
     if (["tile", "card", "mini"].includes(o.devLook)) c.devLook = o.devLook;
     if (["name", "room", "type"].includes(o.devSort)) c.devSort = o.devSort;
@@ -1570,7 +1570,30 @@ class QuintDashboard extends HTMLElement {
     else if (a === "kdhide") { const h = c.hide || []; c.hide = h.includes(v) ? h.filter((i) => i !== v) : [...h, v]; this._last = null; }
     else if (a === "ktdel") { c.kt = this._ktList().filter((t) => t.id !== v); this._last = null; }
     else if (a === "grp") { c.grp = { ...(c.grp || {}), on: !this._grpOpts().on }; this._last = null; }
-    else if (a === "grpt") { const o = this._grpOpts(), cur = o.types.includes(v) ? o.types.filter((k) => k !== v) : [...o.types, v]; c.grp = { ...(c.grp || {}), types: cur }; this._last = null; }
+    else if (a === "gpadd") { this._gpNew = { id: "", name: "", type: "lights", all: false, ids: [], kd: [] }; this._gpq = ""; this._gpOpen = true; }
+    else if (a === "gpedit") { const g = this._grpGroups().find((x) => x.id === v); if (!g) return; this._gpNew = { ...g, ids: g.ids.slice(), kd: g.kd.slice() }; this._gpq = ""; this._gpOpen = true; }
+    else if (a === "gpclose") { this._gpOpen = false; }
+    else if (a === "gpall") { const w = this._gpNew; if (w) w.all = !w.all; this._last = null; }
+    else if (a === "gpt") { const w = this._gpNew; if (!w) return; const f = v[0] === "k" ? "kd" : "ids", id = v.slice(2), l = w[f] || []; w[f] = l.includes(id) ? l.filter((x) => x !== id) : [...l, id]; this._last = null; }
+    else if (a === "gpsel") {
+      const w = this._gpNew; if (!w) return; const sh = this._gpShown(this._gpItems(w)), pick = (pre) => sh.filter((x) => x.k.startsWith(pre)).map((x) => x.k.slice(2));
+      const ei = pick("e:"), ki = pick("k:");
+      if (v === "1") { w.ids = [...new Set([...(w.ids || []), ...ei])]; w.kd = [...new Set([...(w.kd || []), ...ki])]; }
+      else { const ex = new Set(ei), exk = new Set(ki); w.ids = (w.ids || []).filter((i) => !ex.has(i)); w.kd = (w.kd || []).filter((i) => !exk.has(i)); }
+      this._last = null;
+    }
+    else if (a === "gpsave") {
+      const w = this._gpNew; if (!w) return;
+      if (!w.all && !(w.ids || []).length && !(w.kd || []).length) return this._toast("Choose at least one device, or switch on All devices of this kind");
+      const lab = (this._grpTypes().find((x) => x[0] === w.type) || [0, "Group"])[1], nm = (w.name || "").trim() || lab;
+      this._grpEdit((L) => {
+        const g = { id: w.id || "g" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), name: nm, type: w.type, all: !!w.all, ids: w.all ? [] : (w.ids || []).slice(0, 1000), kd: w.all ? [] : (w.kd || []).slice(0, 1000) };
+        const i = L.findIndex((x) => x.id === g.id); if (i >= 0) L[i] = g; else if (L.length < 30) L.push(g); else this._toast("Up to 30 groups");
+      });
+      this._gpOpen = false; this._toast("Saved " + nm);
+    }
+    else if (a === "gpdel") { this._grpEdit((L) => { const i = L.findIndex((x) => x.id === v); if (i >= 0) L.splice(i, 1); }); }
+    else if (a === "gpmv") { const [id, dir] = v.split("|"); this._grpEdit((L) => { const i = L.findIndex((x) => x.id === id), j = i + (+dir); if (i >= 0 && j >= 0 && j < L.length) [L[i], L[j]] = [L[j], L[i]]; }); }
     else if (a === "seca") { const o = this._secOpts(), cur = o.atypes.includes(v) ? o.atypes.filter((k) => k !== v) : [...o.atypes, v]; c.sec = { ...(c.sec || {}), atypes: cur }; if (this._saf && !cur.includes(this._saf)) this._saf = ""; this._last = null; }
     else if (a === "secb") { c.sec = { ...(c.sec || {}), [v]: !(v === "adminOnly" ? this._secOpts().adminOnly : this._secOpts()[v]) }; this._last = null; }
     else if (a === "secp") { const sh = { ...(this._c.sec || {}).show }; sh[v] = !this._secOpts().show[v]; c.sec = { ...(c.sec || {}), show: sh }; this._last = null; }
@@ -2075,6 +2098,28 @@ class QuintDashboard extends HTMLElement {
       return row(nme, hint, `<div class="kte">${rw ? `<input type="text" ${at2("w")} value="${E(sl.w || "")}" placeholder="write 1/1/6" autocomplete="off">` : ""}<input type="text" ${at2("r")} value="${E(sl.r || "")}" placeholder="${rw ? "status 1/1/7" : "address 1/1/5"}" autocomplete="off">${nk === "sensor" ? `<select ${at2("t")}>${this._kdSTypes().map(([k, n]) => `<option value="${k}" ${(sl.t || dt) === k ? "selected" : ""}>${n}</option>`).join("")}</select>` : ""}</div>`); }).join("");
     return `<div class="ov" data-kdov="bg"><div class="dlg kdlg"><div class="shd"><span>${editing ? "Edit KNX device" : "Add a KNX device"}</span><small>write address = where Quint sends; status address = where the device reports back</small></div>${rws}<div class="lbl" style="margin:12px 4px 6px">Group addresses</div>${ga}<div class="btns" style="justify-content:flex-end"><button data-s="kdclose|1">Cancel</button><button data-s="kdsave|1">Save</button></div></div></div>`;
   }
+  /* the popup to add or change a group: name, kind of load, all devices of it or the ones you tick */
+  _gpItems(w) {
+    const rn = Object.fromEntries(this._rooms().map((r) => [r.id, r.name]));
+    return [...this._grpIds(w.type).map((i) => ({ k: "e:" + i, n: this._nm(i), s: [rn[this._roomOf(i)] || "", i].filter(Boolean).join(" · "), on: (w.ids || []).includes(i) })), ...this._grpKd(w.type).map((d) => ({ k: "k:" + d.id, n: d.name || "KNX device", s: [rn[d.room] || "", "KNX"].filter(Boolean).join(" · "), on: (w.kd || []).includes(d.id) }))].sort((a, b) => a.n.localeCompare(b.n));
+  }
+  _gpShown(items) { const q = (this._gpq || "").toLowerCase(); return items.filter((x) => !q || x.n.toLowerCase().includes(q) || x.s.toLowerCase().includes(q)); }
+  _gpSheet() {
+    if (!this._gpOpen) return "";
+    const E = (t) => this._esc(t), w = this._gpNew || {}, T = this._grpTypes();
+    const tg = (on, a) => `<button class="sw ${on ? "on" : ""}" ${a}></button>`;
+    const row = (l, sub, ctl) => `<div class="srow"><div class="sl"><div class="sn">${l}</div>${sub ? `<div class="ss">${sub}</div>` : ""}</div><div class="sc">${ctl}</div></div>`;
+    const items = this._gpItems(w), shown = this._gpShown(items), nSel = items.filter((x) => x.on).length;
+    let h = row("Name", "shown on the Home page", `<input type="text" data-gpn="name" value="${E(w.name || "")}" placeholder="Garden lights" style="width:200px" maxlength="40">`) +
+      row("Kind of load", "a group has one kind. Make more groups for more areas of the same kind", `<select data-gpn="type" style="width:200px">${T.map(([k, n]) => `<option value="${k}" ${w.type === k ? "selected" : ""}>${E(n)}</option>`).join("")}</select>`) +
+      row("All devices of this kind", "on: every one, also the ones you add later. Off: only the ones you tick below", tg(!!w.all, 'data-s="gpall|1"'));
+    if (!w.all) {
+      h += `<div class="srow" style="grid-template-columns:minmax(0,1fr)"><div class="sn" style="margin-bottom:6px">Devices in this group <small style="opacity:.7">· ${nSel} of ${items.length} chosen</small></div><input type="text" data-gpq="1" value="${E(this._gpq || "")}" placeholder="Search by name or room" style="width:100%"></div>` +
+        `<div class="btns" style="margin:0 0 8px"><button data-s="gpsel|1">Choose all shown</button><button data-s="gpsel|0">Choose none</button></div>` +
+        (shown.length ? `<div style="max-height:40vh;overflow:auto;padding-right:2px">${shown.slice(0, 300).map((x) => `<div class="srow" style="grid-template-columns:minmax(0,1fr)"><div class="kdim">${tg(x.on, `data-s="gpt|${E(x.k)}"`)}<div style="min-width:0"><div class="sn">${E(x.n)}</div><div class="ss">${E(x.s)}</div></div></div></div>`).join("")}</div>${shown.length > 300 ? `<div class="lbl" style="padding:6px 4px">Showing 300 of ${shown.length}. Search to find the others.</div>` : ""}` : `<div class="lbl" style="padding:8px 4px">${items.length ? "No device matches the search." : "No device of this kind found yet."}</div>`);
+    }
+    return `<div class="ov" data-gpov="bg"><div class="dlg kdlg"><div class="shd"><span>${w.id ? "Edit group" : "Add a group"}</span><small>one tap on the Home page switches all its devices</small></div>${h}<div class="btns" style="justify-content:flex-end;margin-top:12px"><button data-s="gpclose|1">Cancel</button><button data-s="gpsave|1">Save</button></div></div></div>`;
+  }
   _kdImpSheet() {
     const E = (t) => this._esc(t), im = this._kdImp, rooms = this._rooms(), tg = (on, a) => `<button class="sw ${on ? "on" : ""}" ${a}></button>`;
     if (im.step !== "review") return `<div class="ov" data-kdov="bg"><div class="dlg kdlg"><div class="shd"><span>Import the KNX project</span><small>the group address file of ETS</small></div><div class="lbl" style="padding:2px 4px 12px">In ETS open your project, choose the group addresses, then Export, and save them as CSV. Choose that file here. Quint finds the lights, switches, shutters, sensors, contacts and scenes by the data type and the name of each address, and shows them for you to check before they are added.</div>${im.err ? `<div class="lbl" style="color:#ff8a8a;padding:0 4px 10px">${E(im.err)}</div>` : ""}<input type="file" accept=".csv,.txt,text/csv,text/plain" data-kdfile="1" style="color:var(--mu);font-size:13px;max-width:100%"><div class="btns" style="justify-content:flex-end"><button data-s="kdclose|1">Cancel</button></div></div></div>`;
@@ -2235,6 +2280,19 @@ class QuintDashboard extends HTMLElement {
     return { on: o.on === true, types: Array.isArray(o.types) ? o.types.filter((k) => ok.includes(k)) : ["lights", "shades"] };
   }
   _grpOn() { return this._grpOpts().on; }
+  /* the groups: each has one kind of load and either all devices of it or the devices chosen. Before groups were made, one automatic group per kind */
+  _grpGroups() {
+    const o = this._c.grp || {}, T = this._grpTypes(), lab = (k) => (T.find((t) => t[0] === k) || [0, k])[1], strs = (a) => (Array.isArray(a) ? a.filter((x) => typeof x === "string").slice(0, 1000) : []);
+    if (Array.isArray(o.groups)) return o.groups.filter((g) => g && typeof g.id === "string" && /^[A-Za-z0-9_-]{1,24}$/.test(g.id) && T.some((t) => t[0] === g.type)).slice(0, 30).map((g) => ({ id: g.id, name: String(g.name || "").slice(0, 40) || lab(g.type), type: g.type, all: g.all === true, ids: strs(g.ids), kd: strs(g.kd) }));
+    return this._grpOpts().types.map((k) => ({ id: "auto-" + k, name: lab(k), type: k, all: true, ids: [], kd: [] }));
+  }
+  /* change the groups: the automatic ones become real groups the first time */
+  _grpEdit(fn) { const o = (this._c.grp = { ...(this._c.grp || {}) }); o.groups = this._grpGroups().map((g) => ({ ...g, ids: g.ids.slice(), kd: g.kd.slice() })); fn(o.groups); this._save(true); this._last = null; }
+  _grpPick(g) {
+    let ids = this._grpIds(g.type), kd = this._grpKd(g.type);
+    if (!g.all) { const a = new Set(g.ids || []), b = new Set(g.kd || []); ids = ids.filter((i) => a.has(i)); kd = kd.filter((d) => b.has(d.id)); }
+    return { ids, kd };
+  }
   _grpBtns(type) {
     return { lights: [["on", "All on"], ["off", "All off"]], switches: [["on", "All on"], ["off", "All off"]], fans: [["on", "All on"], ["off", "All off"]], climate: [["on", "All on"], ["off", "All off"]],
       shades: [["open", "Open all"], ["stop", "Stop"], ["close", "Close all"]], locks: [["lock", "Lock all"]], media: [["pause", "Pause all"], ["off", "Turn all off"]] }[type] || [];
@@ -2248,8 +2306,8 @@ class QuintDashboard extends HTMLElement {
   }
   _grpKd(type) { const k = { lights: "light", shades: "shutter", switches: "switch" }[type]; return k ? this._kdList().filter((d) => d.kind === k && this._rmOk(d.room || "")) : []; }
   /* what is on, off or moving among them: { n, on, off, moving, warn, na, pct, ids (usable), kd } */
-  _grpInfo(type) {
-    const S = this._h.states, ids = this._grpIds(type), kd = this._grpKd(type), r = { n: ids.length + kd.length, on: 0, off: 0, moving: 0, warn: 0, na: 0, nv: 0, ids: [], kd }, pos = [];
+  _grpInfo(g) {
+    const S = this._h.states, type = g.type, { ids, kd } = this._grpPick(g), r = { n: ids.length + kd.length, on: 0, off: 0, moving: 0, warn: 0, na: 0, nv: 0, ids: [], kd }, pos = [];
     ids.forEach((i) => {
       const s = S[i], st = s.state;
       if (st === "unavailable" || st === "unknown") { r.na++; return; }
@@ -2271,10 +2329,11 @@ class QuintDashboard extends HTMLElement {
   }
   _grpWords(type) { return { shades: ["open", "closed"], locks: ["locked", "unlocked"], media: ["playing", "not playing"] }[type] || ["on", "off"]; }
   _grpCard() {
-    const o = this._grpOpts(), E = (x) => this._esc(x), rows = [];
+    const E = (x) => this._esc(x), rows = [];
     let total = 0;
-    this._grpTypes().filter(([k]) => o.types.includes(k)).forEach(([k, nm, ico, col]) => {
-      const r = this._grpInfo(k); if (!r.n) return;
+    this._grpGroups().forEach((g) => {
+      const k = g.type, T0 = this._grpTypes().find((t) => t[0] === k), nm = g.name, ico = T0[2], col = T0[3];
+      const r = this._grpInfo(g); if (!r.n) return;
       total += r.n;
       const [wo, wf] = this._grpWords(k), known = r.on + r.off;
       const tx = [];
@@ -2287,15 +2346,16 @@ class QuintDashboard extends HTMLElement {
       if (r.nv) tx.push(r.nv + " no value yet");
       const sub = tx.join(" · ") + `<span class="gn"> · ${r.n} ${r.n === 1 ? "device" : "devices"}</span>`;
       const can = r.ids.length + r.kd.length > 0;
-      const bt = this._grpBtns(k).map(([a, l]) => `<button data-grp="${k}|${a}" ${can ? "" : "disabled"}>${E(l)}</button>`).join("");
-      rows.push(`<div class="gcr ${r.on ? "on" : ""}" data-id="gc:${k}" style="--c:${col}"><i class="gci">${ico}</i><div class="gct"><b>${E(nm)}</b><small>${sub}</small><div class="gcp"><i style="width:${r.pct}%"></i></div></div><div class="gcb">${bt}</div></div>`);
+      const bt = this._grpBtns(k).map(([a, l]) => `<button data-grp="${E(g.id)}|${a}" ${can ? "" : "disabled"}>${E(l)}</button>`).join("");
+      rows.push(`<div class="gcr ${r.on ? "on" : ""}" data-id="gc:${E(g.id)}" style="--c:${col}"><i class="gci">${ico}</i><div class="gct"><b>${E(nm)}</b><small>${sub}</small><div class="gcp"><i style="width:${r.pct}%"></i></div></div><div class="gcb">${bt}</div></div>`);
     });
     if (!rows.length) return "";
     return `<div class="bc gcc" data-hi="b:groups" data-id="bt:groups" data-fw="3"><div class="gch"><i>${SV.automations.i}</i><span>Group control</span><small>${total} devices</small></div>${rows.join("")}</div>`;
   }
-  async _grpDo(type, act) {
-    if (!this._grpBtns(type).some((b) => b[0] === act)) return;
-    const H = this._h, r = this._grpInfo(type), nm = (this._grpTypes().find((t) => t[0] === type) || [0, type])[1], lab = (this._grpBtns(type).find((b) => b[0] === act) || [0, act])[1];
+  async _grpDo(gid, act) {
+    const g = this._grpGroups().find((x) => x.id === gid); if (!g) return;
+    const type = g.type; if (!this._grpBtns(type).some((b) => b[0] === act)) return;
+    const H = this._h, r = this._grpInfo(g), nm = g.name, lab = (this._grpBtns(type).find((b) => b[0] === act) || [0, act])[1];
     const SVC = { lights: ["light", { on: "turn_on", off: "turn_off" }], switches: ["switch", { on: "turn_on", off: "turn_off" }], fans: ["fan", { on: "turn_on", off: "turn_off" }], shades: ["cover", { open: "open_cover", close: "close_cover", stop: "stop_cover" }], locks: ["lock", { lock: "lock" }], climate: ["climate", { on: "turn_on", off: "turn_off" }], media: ["media_player", { pause: "media_pause", off: "turn_off" }] }[type];
     const need = type === "shades" ? { open: 1, close: 2, stop: 8 }[act] : type === "media" ? { pause: 1, off: 256 }[act] : 0;
     const ids = r.ids.filter((i) => { if (!need) return true; const f = H.states[i] && H.states[i].attributes.supported_features; return f == null || (f & need) > 0; });
@@ -2633,9 +2693,9 @@ class QuintDashboard extends HTMLElement {
     window.addEventListener("popstate", this._pop);
   }
   _hOff() { this._hOn = false; clearTimeout(this._exT); if (this._pop) window.removeEventListener("popstate", this._pop); this._pop = null; }
-  _ov() { return !!(this._cam || this._more || this._pers || this._nc || this._dlg || this._sd || this._dsh || this._kdOpen || this._kdImp); }
+  _ov() { return !!(this._cam || this._more || this._pers || this._nc || this._dlg || this._sd || this._dsh || this._kdOpen || this._kdImp || this._gpOpen); }
   _ovClose() {
-    if (this._cam) { this._cam = null; this._camFb = false; } else if (this._more) this._more = false; else if (this._pers) this._pers = false; else if (this._nc) this._nc = false; else if (this._sd) this._sd = null; else if (this._dlg) this._dlg = null; else if (this._dsh) this._dsh = null; else if (this._kdOpen) this._kdOpen = false; else if (this._kdImp) this._kdImp = null;
+    if (this._cam) { this._cam = null; this._camFb = false; } else if (this._more) this._more = false; else if (this._pers) this._pers = false; else if (this._nc) this._nc = false; else if (this._sd) this._sd = null; else if (this._dlg) this._dlg = null; else if (this._dsh) this._dsh = null; else if (this._kdOpen) this._kdOpen = false; else if (this._kdImp) this._kdImp = null; else if (this._gpOpen) this._gpOpen = false;
     this._draw(true);
   }
   _leave() { this._hOff(); try { history.back(); } catch (e) {} }
@@ -2657,7 +2717,7 @@ class QuintDashboard extends HTMLElement {
   _click(e) {
     if (this._mv && this._mv.carry) return this._carryClick(e);
     if (this._sup && Date.now() < this._sup) return;
-    const t = e.composedPath().find((n) => n.dataset && (n.dataset.go || n.dataset.kx || n.dataset.kd || n.dataset.kdov || n.dataset.grp || n.dataset.sa || n.dataset.sp || n.dataset.sx || n.dataset.ab || n.dataset.more || n.dataset.md || n.dataset.dsh || n.dataset.act || n.dataset.tog || n.dataset.cc || n.dataset.tpl || n.dataset.s || n.dataset.cam || n.dataset.sc !== undefined || n.dataset.ic || n.dataset.pers || n.dataset.h3d || n.dataset.pic || n.dataset.pin || n.dataset.more || n.dataset.ntf || n.dataset.pb || n.dataset.pick || n.dataset.rimgb || n.dataset.um || n.dataset.out));
+    const t = e.composedPath().find((n) => n.dataset && (n.dataset.go || n.dataset.kx || n.dataset.kd || n.dataset.kdov || n.dataset.gpov || n.dataset.grp || n.dataset.sa || n.dataset.sp || n.dataset.sx || n.dataset.ab || n.dataset.more || n.dataset.md || n.dataset.dsh || n.dataset.act || n.dataset.tog || n.dataset.cc || n.dataset.tpl || n.dataset.s || n.dataset.cam || n.dataset.sc !== undefined || n.dataset.ic || n.dataset.pers || n.dataset.h3d || n.dataset.pic || n.dataset.pin || n.dataset.more || n.dataset.ntf || n.dataset.pb || n.dataset.pick || n.dataset.rimgb || n.dataset.um || n.dataset.out));
     if (!t) return;
     const d = t.dataset;
     if (d.grp) { const i = d.grp.indexOf("|"); return this._grpDo(d.grp.slice(0, i), d.grp.slice(i + 1)); }
@@ -2668,6 +2728,7 @@ class QuintDashboard extends HTMLElement {
     if (d.ab) return this._abKey(d.ab);
     if (d.more && d.more.includes(".")) return this._moreInfo(d.more);   // an entity id has a dot; "open", "close" and "bg" belong to the menu
     if (d.kx) { const [id, fn, ...v] = d.kx.split("|"); return this._kxSet(id, fn, v.join("|")); }
+    if (d.gpov) { if (d.gpov === "bg" && e.composedPath()[0] !== t) return; this._gpOpen = false; return this._draw(true); }
     if (d.kdov) { if (d.kdov === "bg" && e.composedPath()[0] !== t) return; this._kdOpen = false; this._kdImp = null; return this._draw(true); }
     if (d.kd) { const [id, fn, ...v] = d.kd.split("|"); return this._kdSet(id, fn, v.join("|")); }
     if (d.out) return this._signOut();
@@ -2785,6 +2846,8 @@ class QuintDashboard extends HTMLElement {
     if (adm && d.kdfile !== undefined) { const fl = t.files && t.files[0]; if (fl) fl.text().then((tx) => { try { const r = this._kdDetect(tx); this._kdImp = { step: "review", file: fl.name, room: "", ...r }; } catch (er) { this._kdImp = { step: "pick", err: "Could not read that file: " + (er && er.message ? er.message : er) }; } this._last = null; this._draw(true); }); t.value = ""; return; }
     if (adm && d.kdimproom !== undefined) { if (this._kdImp) this._kdImp.room = t.value; return; }
     if (adm && d.kdimpn !== undefined) { const it = ((this._kdImp || {}).items || [])[+d.kdimpn]; if (it) it.name = t.value.replace(/[<>&"'\\]/g, "").slice(0, 40); return; }
+    if (adm && d.gpn !== undefined) { const w = this._gpNew = this._gpNew || {}; if (d.gpn === "name") w.name = t.value.replace(/[<>&"'\\]/g, "").slice(0, 40); else if (this._grpTypes().some((x) => x[0] === t.value)) { w.type = t.value; w.ids = []; w.kd = []; this._gpq = ""; this._last = null; this._draw(true); } return; }
+    if (adm && d.gpq !== undefined) { this._gpq = t.value; this._last = null; return this._draw(true); }
     if (adm && d.kdnew !== undefined) { const w = this._kdNew || {}, v = e.target.value; this._kdNew = d.kdnew === "kind" ? { kind: v, name: w.name || "", room: w.room || "", s: {} } : { ...w, [d.kdnew]: d.kdnew === "name" || d.kdnew === "unit" ? v.replace(/[<>&"'\\]/g, "").slice(0, 40) : v }; if (!["name", "unit", "sn"].includes(d.kdnew)) { this._last = null; this._draw(true); } return; }
     if (adm && d.kdng !== undefined) {
       const [fn, k] = d.kdng.split("|"), v = e.target.value.trim().toLowerCase(), w = this._kdNew = this._kdNew || {}; w.s = { ...(w.s || {}) }; const sl = { ...(w.s[fn] || {}) };
@@ -5618,12 +5681,15 @@ class QuintDashboard extends HTMLElement {
             (all.length > shown.length && !q ? `<div class="lbl" style="padding:8px 4px 0">The first ${shown.length} are shown. Search to find the others.</div>` : ""));
         })();
     } else if (tab === "grp") {
-      const o = this._grpOpts();
+      const o = this._grpOpts(), G = this._grpGroups();
       body = sec("Group control", "a card on the Home page with buttons to switch on, switch off, open or close everything of one kind at once, and what is on or open right now",
         row("Show on the Home page", "the Group control card, on the computer and on the phone", tg(o.on, 'data-s="grp|on"'))) +
-      sec("What it controls", "choose the kinds of devices. The count is what Quint found; the KNX devices you added are included",
-        this._grpTypes().map(([k, n, ico]) => { const r = this._grpInfo(k); return row(`${ico} ${E(n)}`, r.n ? r.n + " found" + (r.kd.length ? ", " + r.kd.length + " from KNX" : "") : "none found", tg(o.types.includes(k), `data-s="grpt|${k}"`)); }).join("")) +
-      `<div class="lbl" style="margin:0 4px 14px">Buttons: Lighting, switches, fans and climate have All on and All off. Shades have Open all, Stop and Close all. Locks only have Lock all, so nothing is ever unlocked from here. Media has Pause all and Turn all off. Devices that are unavailable are skipped. The card hides itself when a kind has no devices.</div>`;
+      sec("Groups", "each group is one kind of load with the devices you choose. Make as many as you need, for example Garden lights, Upstairs lights, Living room shades",
+        `<div class="btns" style="margin:2px 0 12px"><button data-s="gpadd|1">＋ Add group</button></div>` +
+        (G.length ? G.map((g, i) => { const T0 = this._grpTypes().find((t) => t[0] === g.type), r = this._grpInfo(g), all = this._grpInfo({ type: g.type, all: true });
+          return row(`${T0[2]} ${E(g.name)}`, E(T0[1] + " · " + (g.all ? "all devices (" + r.n + " now)" : r.n + " of " + all.n + " devices") + (r.kd.length ? ", " + r.kd.length + " from KNX" : "")), `<div class="btns" style="margin:0;justify-content:flex-end"><button data-s="gpmv|${E(g.id)}|-1" ${i ? "" : "disabled"} title="Move up">▲</button><button data-s="gpmv|${E(g.id)}|1" ${i < G.length - 1 ? "" : "disabled"} title="Move down">▼</button><button data-s="gpedit|${E(g.id)}">Edit</button><button data-s="gpdel|${E(g.id)}">Delete</button></div>`); }).join("")
+          : '<div class="lbl" style="padding:6px 4px 12px">No group yet. Press Add group.</div>')) +
+      `<div class="lbl" style="margin:0 4px 14px">Each group shows as one row on the Home page with its own buttons and what is on or open now. Lighting, switches, fans and climate have All on and All off. Shades have Open all, Stop and Close all. Locks only have Lock all, so nothing is ever unlocked from here. Media has Pause all and Turn all off. Devices that are unavailable are skipped. KNX devices you added are included. A group with no devices left is hidden.</div>`;
     } else if (tab === "wall") {
       const w = this._wallCfg(), all = this._wallAll(), chosen = w.ids.filter((i) => all.includes(i)), H = c.svcHide || [], shown = this._wallCams().length;
       const camRow = (id, on, pos) => row(E(this._nm(id)), E(id), `${on ? `<button class="ib2" data-s="wall|up|${E(id)}" ${pos === 0 ? "disabled" : ""}>▲</button><button class="ib2" data-s="wall|dn|${E(id)}" ${pos === chosen.length - 1 ? "disabled" : ""}>▼</button>` : ""}${tg(on, `data-s="wall|cam|${E(id)}"`)}`);
@@ -5799,7 +5865,7 @@ class QuintDashboard extends HTMLElement {
     const cr = this._credit(), adm = this._admin();
     const sy = this.scrollTop;
     const vk = JSON.stringify(V), changed = this._vk !== vk;
-    const html = `<div class="bgl"><i></i></div><div class="app${p === "h3edit" ? " ed" : ""}${p === "home" && this._h3dImm() ? " imm" : ""}${p === "home" && this._h3dPImm() ? " pim" : ""}">${phone ? pbar : `<button class="gb nbell tbell" data-ntf="open" title="Notifications">${BELL_I}${this._nList().some((x) => !x.read) ? `<span class="nbd">${this._nList().filter((x) => !x.read).length > 9 ? "9+" : this._nList().filter((x) => !x.read).length}</span>` : ""}</button>`}<main class="${changed ? "anim" : ""}">${body}</main>${phone ? "" : `<nav><div class="tabs2">${tabs}</div><div class="nr">${cr ? `<span class="cr">${cr}</span>` : ""}<button class="gb" data-pers="open" title="Background">${PALETTE_I}</button><button class="gb" data-go='{"p":"settings"}' title="Settings">${GEAR_I}</button></div></nav>`}</div>${more}${this._dialog()}${this._secPad()}${this._secAddDlg()}${this._abDlg()}${this._scDialog()}${this._persDialog()}${this._devSheet()}${this._kdSheet()}${this._ntfPanel()}${this._camView()}`;
+    const html = `<div class="bgl"><i></i></div><div class="app${p === "h3edit" ? " ed" : ""}${p === "home" && this._h3dImm() ? " imm" : ""}${p === "home" && this._h3dPImm() ? " pim" : ""}">${phone ? pbar : `<button class="gb nbell tbell" data-ntf="open" title="Notifications">${BELL_I}${this._nList().some((x) => !x.read) ? `<span class="nbd">${this._nList().filter((x) => !x.read).length > 9 ? "9+" : this._nList().filter((x) => !x.read).length}</span>` : ""}</button>`}<main class="${changed ? "anim" : ""}">${body}</main>${phone ? "" : `<nav><div class="tabs2">${tabs}</div><div class="nr">${cr ? `<span class="cr">${cr}</span>` : ""}<button class="gb" data-pers="open" title="Background">${PALETTE_I}</button><button class="gb" data-go='{"p":"settings"}' title="Settings">${GEAR_I}</button></div></nav>`}</div>${more}${this._dialog()}${this._secPad()}${this._secAddDlg()}${this._abDlg()}${this._scDialog()}${this._persDialog()}${this._devSheet()}${this._kdSheet()}${this._gpSheet()}${this._ntfPanel()}${this._camView()}`;
     if (html === this._last) { Object.values(this._lvc || {}).forEach((e) => (e.hass = this._h)); Object.values(this._h3el || {}).forEach((e) => (e.hass = this._h)); if (this._h3panel) this._h3panel.hass = this._h; if (this._h3dNeedsFit()) this._mountLv(); return; }
     this._last = html; this._vk = vk;
     const tpl = document.createElement("template");
