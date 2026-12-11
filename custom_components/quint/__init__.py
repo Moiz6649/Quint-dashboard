@@ -282,6 +282,26 @@ class QuintKnxView(HomeAssistantView):
         if not isinstance(body, dict):
             return self.json_message("Bad request", 400)
         cfg = await self._store.async_load() or {}
+        if isinstance(body.get("items"), list):
+            # group command from the Home page: [{device, function, value}, ...] (all lights off, all shutters open ...)
+            kd = {x.get("id"): x for x in cfg.get("kd") or [] if isinstance(x, dict)}
+            todo = []
+            for it in body["items"][:1000]:
+                if not isinstance(it, dict):
+                    continue
+                dv = kd.get(it.get("device"))
+                fn = str(it.get("function", ""))
+                spec = KD_KINDS.get((dv or {}).get("kind"), {}).get(fn)
+                sl = ((dv or {}).get("s") or {}).get(fn)
+                if not spec or not spec[1] or not sl or not is_ga(sl.get("w")) or fn == "scn":
+                    continue
+                todo.append((sl["w"], sl.get("t", spec[0]), it.get("value")))
+            if not todo:
+                return self.json_message("No group address to write for these devices", 400)
+            try:
+                return self.json(await self._knx.async_send_many(todo))
+            except HomeAssistantError as err:
+                return self.json_message(str(err), 400)
         if body.get("device"):
             dv = next((x for x in cfg.get("kd") or [] if x.get("id") == body.get("device")), None)
             fn = str(body.get("function", ""))

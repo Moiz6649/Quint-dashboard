@@ -107,7 +107,7 @@ const SEC_BS = ["door", "window", "opening", "garage_door", "lock", "occupancy",
 const OFF = ["off", "unavailable", "unknown", "standby", "closed", "locked", "idle"];
 const KEY = "quint_cfg";
 const KD_MAX = 1000;   /* KNX devices that can be saved (the server keeps the same number) */
-const VER = "1.88.2";
+const VER = "1.89.0";
 const HOLD_MS = 1000;
 // z = how much a tile and its contents are scaled, m = how wide its column is (small sizes keep a little more room so the text still fits)
 const BELL_I = ic('<path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/>');
@@ -449,6 +449,11 @@ textarea{width:100%;min-height:96px;background:rgba(0,0,0,.3);border:1px solid v
 .mxs.fr.dbd>.fi.fa{zoom:calc(1/var(--z,1))}
 .mxs.fr>.fi.k{grid-template-columns:minmax(0,1fr);gap:0}
 .bc.scs{padding:14px 14px 16px}.scsh{display:flex;align-items:center;gap:8px;font-size:12px;letter-spacing:2px;text-transform:uppercase;color:var(--mu);font-weight:600;margin:0 2px 10px}.scsh i{display:grid;place-items:center;width:16px;height:16px}.scsh i svg{width:100%;height:100%}.scsh small{margin-left:auto;letter-spacing:0;font-size:12px}
+.gcc{padding:14px 14px 6px;display:flex;flex-direction:column}.gch{display:flex;align-items:center;gap:8px;font-size:12px;letter-spacing:2px;text-transform:uppercase;color:var(--mu);font-weight:600;margin:0 2px 6px}.gch i{display:grid;place-items:center;width:16px;height:16px}.gch i svg{width:100%;height:100%}.gch small{margin-left:auto;letter-spacing:0;text-transform:none;font-weight:500;font-size:12px}
+.gcr{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;padding:10px 2px;border-top:1px solid rgba(255,255,255,.07)}.gch+.gcr{border-top:0}.gci{display:grid;place-items:center;width:40px;height:40px;border-radius:12px;background:color-mix(in srgb,var(--c) 16%,transparent);color:var(--c);flex:none}.gci svg{width:21px;height:21px}.gcr.on .gci{background:color-mix(in srgb,var(--c) 30%,transparent)}
+.gct{min-width:0}.gct b{display:block;font-size:15px;font-weight:600}.gct small{display:block;font-size:12.5px;color:var(--mu);margin-top:2px;line-height:1.35}.gct small em{font-style:normal;color:var(--c);font-weight:600}.gct small em.gw{color:#ff6b6b}.gct small .gn{opacity:.75}.gcp{height:4px;border-radius:2px;background:rgba(255,255,255,.1);margin-top:7px;overflow:hidden}.gcp i{display:block;height:100%;background:var(--c);border-radius:2px;transition:width .3s}
+.gcb{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}.gcb button{padding:10px 14px;border-radius:9px;border:1px solid rgba(255,255,255,.26);background:none;font-size:13px;font-weight:600;white-space:nowrap;cursor:pointer;color:inherit}.gcb button:active{background:var(--ac);color:#000}.gcb button:disabled{opacity:.35;cursor:default}
+.pgrp{margin:0 0 6px}.pgrp .gcc{height:auto}@media(max-width:560px){.gcr{grid-template-columns:auto minmax(0,1fr)}.gcb{grid-column:1/-1;justify-content:stretch}.gcb button{flex:1}}
 .scs2{display:grid;grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:8px;align-items:stretch}.scs .scw{display:flex}.scs .scw .scb{flex:1}.scs .scw{min-width:0}.scs .scb{padding:11px 12px;min-height:46px}.scs .scb span{white-space:normal;line-height:1.2;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 .ptg.scq .ptl span{white-space:normal;line-height:1.15;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 .mxs.fr.lp{--fu:0px;--fg:16px;--fp:8px;margin-bottom:0}
@@ -1452,12 +1457,13 @@ class QuintDashboard extends HTMLElement {
     if (typeof o.credit === "string") c.credit = o.credit;
     if (Array.isArray(o.hlist)) c.hlist = o.hlist.filter((x) => typeof x === "string");
     else if (o.hlay && Array.isArray(o.hlay.l) && Array.isArray(o.hlay.r)) c.hlist = [...o.hlay.l, ...o.hlay.r].filter((x) => typeof x === "string");
-    if (Array.isArray(o.hbOrder)) c.hbOrder = o.hbOrder.filter((x) => ["clock", "wx", "greet", "scenes"].includes(x));
+    if (Array.isArray(o.hbOrder)) c.hbOrder = o.hbOrder.filter((x) => ["clock", "wx", "greet", "scenes", "groups"].includes(x));
     if (o.tiles) c.tiles = { ...(c.tiles || {}), ...o.tiles };
     if (o.devCards && typeof o.devCards === "object") { const dc = {}; Object.keys(o.devCards).slice(0, 2000).forEach((k) => { const x = o.devCards[k]; if (x && typeof x === "object") dc[k] = { ...(typeof x.home === "boolean" ? { home: x.home } : {}), ...(typeof x.room === "boolean" ? { room: x.room } : {}), ...(["tile", "card", "mini"].includes(x.look) ? { look: x.look } : {}), ...(typeof x.name === "string" && x.name ? { name: x.name.slice(0, 40) } : {}) }; }); c.devCards = dc; }
     if (["room", "home", "both", "none"].includes(o.devNew)) c.devNew = o.devNew;
     if (o.thermo && typeof o.thermo === "object") c.thermo = o.thermo;
     if (o.sec && typeof o.sec === "object") c.sec = o.sec;
+    if (o.grp && typeof o.grp === "object") c.grp = { on: o.grp.on === true, ...(Array.isArray(o.grp.types) ? { types: o.grp.types.filter((x) => typeof x === "string").slice(0, 10) } : {}) };
     if (Array.isArray(o.kt)) c.kt = o.kt.filter((t) => t && /^[a-z0-9_]{1,24}$/.test(t.id || "")).slice(0, 20);
     if (["tile", "card", "mini"].includes(o.devLook)) c.devLook = o.devLook;
     if (["name", "room", "type"].includes(o.devSort)) c.devSort = o.devSort;
@@ -1563,6 +1569,8 @@ class QuintDashboard extends HTMLElement {
     else if (a === "kdhome") { const x = this._kdList().find((y) => y.id === v); if (x) x.home = x.home === false; c.kd = this._kdList(); this._last = null; }
     else if (a === "kdhide") { const h = c.hide || []; c.hide = h.includes(v) ? h.filter((i) => i !== v) : [...h, v]; this._last = null; }
     else if (a === "ktdel") { c.kt = this._ktList().filter((t) => t.id !== v); this._last = null; }
+    else if (a === "grp") { c.grp = { ...(c.grp || {}), on: !this._grpOpts().on }; this._last = null; }
+    else if (a === "grpt") { const o = this._grpOpts(), cur = o.types.includes(v) ? o.types.filter((k) => k !== v) : [...o.types, v]; c.grp = { ...(c.grp || {}), types: cur }; this._last = null; }
     else if (a === "seca") { const o = this._secOpts(), cur = o.atypes.includes(v) ? o.atypes.filter((k) => k !== v) : [...o.atypes, v]; c.sec = { ...(c.sec || {}), atypes: cur }; if (this._saf && !cur.includes(this._saf)) this._saf = ""; this._last = null; }
     else if (a === "secb") { c.sec = { ...(c.sec || {}), [v]: !(v === "adminOnly" ? this._secOpts().adminOnly : this._secOpts()[v]) }; this._last = null; }
     else if (a === "secp") { const sh = { ...(this._c.sec || {}).show }; sh[v] = !this._secOpts().show[v]; c.sec = { ...(c.sec || {}), show: sh }; this._last = null; }
@@ -2216,6 +2224,99 @@ class QuintDashboard extends HTMLElement {
     if (k === "button") return tile("d1", hdr(PLAY_I, "Tap", act("btn", 1)), false, "#8d9ab8");
     return tile("d1", hdr(PLAY_I, "Scene " + (d.sn || 1), act("scn", (d.sn || 1) - 1)), false, "#e8c98f");
   }
+  /* ---------- group control: one card on Home to switch on, off, open or close every device of a kind at once, with what is on or open now ---------- */
+  _grpTypes() {
+    return [["lights", "Lighting", SV.lights.i, SV.lights.c], ["shades", "Shades", SV.shades.i, SV.shades.c], ["switches", "Switches", DEVS.i, "#9aa7c7"],
+      ["fans", "Fans", ic('<circle cx="12" cy="12" r="1.8"/><path d="M12 10.2c-1.2-4-1.2-7.2 1.6-7.2 3 0 2.8 4-1.6 7.2zM13.8 12c4-1.2 7.2-1.2 7.2 1.6 0 3-4 2.8-7.2-1.6zM12 13.8c1.2 4 1.2 7.2-1.6 7.2-3 0-2.8-4 1.6-7.2zM10.2 12c-4 1.2-7.2 1.2-7.2-1.6 0-3 4-2.8 7.2 1.6z"/>'), "#38bdf8"],
+      ["locks", "Locks", SV.security.i, SV.security.c], ["climate", "Climate", SV.climate.i, SV.climate.c], ["media", "Media", SV.media.i, SV.media.c]];
+  }
+  _grpOpts() {
+    const o = this._c.grp || {}, ok = this._grpTypes().map((t) => t[0]);
+    return { on: o.on === true, types: Array.isArray(o.types) ? o.types.filter((k) => ok.includes(k)) : ["lights", "shades"] };
+  }
+  _grpOn() { return this._grpOpts().on; }
+  _grpBtns(type) {
+    return { lights: [["on", "All on"], ["off", "All off"]], switches: [["on", "All on"], ["off", "All off"]], fans: [["on", "All on"], ["off", "All off"]], climate: [["on", "All on"], ["off", "All off"]],
+      shades: [["open", "Open all"], ["stop", "Stop"], ["close", "Close all"]], locks: [["lock", "Lock all"]], media: [["pause", "Pause all"], ["off", "Turn all off"]] }[type] || [];
+  }
+  /* the Home Assistant devices of one kind that this person may use */
+  _grpIds(type) {
+    const dom = { switches: "switch", fans: "fan", locks: "lock" }[type], S = this._h.states, EN = this._h.entities || {};
+    if (!dom) return this._ents(type);
+    if (type === "locks" && !this._svOk("security")) return [];
+    return Object.keys(S).filter((id) => id.startsWith(dom + ".") && !(this._c.hide || []).includes(id) && !(EN[id] && EN[id].entity_category) && this._rmOk(this._roomOf(id)));
+  }
+  _grpKd(type) { const k = { lights: "light", shades: "shutter", switches: "switch" }[type]; return k ? this._kdList().filter((d) => d.kind === k && this._rmOk(d.room || "")) : []; }
+  /* what is on, off or moving among them: { n, on, off, moving, warn, na, pct, ids (usable), kd } */
+  _grpInfo(type) {
+    const S = this._h.states, ids = this._grpIds(type), kd = this._grpKd(type), r = { n: ids.length + kd.length, on: 0, off: 0, moving: 0, warn: 0, na: 0, nv: 0, ids: [], kd }, pos = [];
+    ids.forEach((i) => {
+      const s = S[i], st = s.state;
+      if (st === "unavailable" || st === "unknown") { r.na++; return; }
+      r.ids.push(i);
+      if (type === "shades") { if (st === "open") { r.on++; if (s.attributes.current_position != null) pos.push(+s.attributes.current_position); } else if (st === "closed") { r.off++; pos.push(0); } else r.moving++; }
+      else if (type === "locks") { if (st === "locked") r.on++; else if (st === "unlocked" || st === "open") r.off++; else if (st === "jammed") r.warn++; else r.moving++; }
+      else if (type === "climate") { if (st === "off") r.off++; else r.on++; }
+      else if (type === "media") { if (st === "playing" || st === "buffering") r.on++; else r.off++; }
+      else if (st === "on") r.on++; else r.off++;
+    });
+    kd.forEach((d) => {
+      if (type === "shades") { const p = this._kdVal(d, "pos"); if (p == null) r.nv++; else { const op = Math.round(100 - p); if (op > 0) r.on++; else r.off++; pos.push(op); } return; }
+      const sw = this._kdVal(d, "sw"), dv = this._kdVal(d, "dim");
+      if (sw == null && dv == null) r.nv++; else if (sw != null ? sw === 1 : dv > 0) r.on++; else r.off++;
+    });
+    const known = r.on + r.off + r.moving + r.warn;
+    r.pct = type === "shades" && pos.length ? Math.round(pos.reduce((a, b) => a + b, 0) / pos.length) : known ? Math.round((r.on / known) * 100) : 0;
+    return r;
+  }
+  _grpWords(type) { return { shades: ["open", "closed"], locks: ["locked", "unlocked"], media: ["playing", "not playing"] }[type] || ["on", "off"]; }
+  _grpCard() {
+    const o = this._grpOpts(), E = (x) => this._esc(x), rows = [];
+    let total = 0;
+    this._grpTypes().filter(([k]) => o.types.includes(k)).forEach(([k, nm, ico, col]) => {
+      const r = this._grpInfo(k); if (!r.n) return;
+      total += r.n;
+      const [wo, wf] = this._grpWords(k), known = r.on + r.off;
+      const tx = [];
+      if (known && r.on === known) tx.push(`<em>${k === "shades" ? "All open" : k === "locks" ? "All locked" : k === "media" ? "None paused" : "All on"}</em>`);
+      else if (known && !r.on) tx.push(k === "shades" ? "All closed" : k === "locks" ? "All unlocked" : k === "media" ? "Nothing playing" : "All off");
+      else if (known) tx.push(`<em>${r.on} ${wo}</em> · ${r.off} ${wf}`);
+      if (r.moving) tx.push(r.moving + " moving");
+      if (r.warn) tx.push(`<em class="gw">${r.warn} jammed</em>`);
+      if (r.na) tx.push(r.na + " unavailable");
+      if (r.nv) tx.push(r.nv + " no value yet");
+      const sub = tx.join(" · ") + `<span class="gn"> · ${r.n} ${r.n === 1 ? "device" : "devices"}</span>`;
+      const can = r.ids.length + r.kd.length > 0;
+      const bt = this._grpBtns(k).map(([a, l]) => `<button data-grp="${k}|${a}" ${can ? "" : "disabled"}>${E(l)}</button>`).join("");
+      rows.push(`<div class="gcr ${r.on ? "on" : ""}" data-id="gc:${k}" style="--c:${col}"><i class="gci">${ico}</i><div class="gct"><b>${E(nm)}</b><small>${sub}</small><div class="gcp"><i style="width:${r.pct}%"></i></div></div><div class="gcb">${bt}</div></div>`);
+    });
+    if (!rows.length) return "";
+    return `<div class="bc gcc" data-hi="b:groups" data-id="bt:groups" data-fw="3"><div class="gch"><i>${SV.automations.i}</i><span>Group control</span><small>${total} devices</small></div>${rows.join("")}</div>`;
+  }
+  async _grpDo(type, act) {
+    if (!this._grpBtns(type).some((b) => b[0] === act)) return;
+    const H = this._h, r = this._grpInfo(type), nm = (this._grpTypes().find((t) => t[0] === type) || [0, type])[1], lab = (this._grpBtns(type).find((b) => b[0] === act) || [0, act])[1];
+    const SVC = { lights: ["light", { on: "turn_on", off: "turn_off" }], switches: ["switch", { on: "turn_on", off: "turn_off" }], fans: ["fan", { on: "turn_on", off: "turn_off" }], shades: ["cover", { open: "open_cover", close: "close_cover", stop: "stop_cover" }], locks: ["lock", { lock: "lock" }], climate: ["climate", { on: "turn_on", off: "turn_off" }], media: ["media_player", { pause: "media_pause", off: "turn_off" }] }[type];
+    const need = type === "shades" ? { open: 1, close: 2, stop: 8 }[act] : type === "media" ? { pause: 1, off: 256 }[act] : 0;
+    const ids = r.ids.filter((i) => { if (!need) return true; const f = H.states[i] && H.states[i].attributes.supported_features; return f == null || (f & need) > 0; });
+    const kx = [];
+    r.kd.forEach((d) => {
+      const w = (fn) => !!((d.s || {})[fn] || {}).w;
+      if (type === "shades") { if (act === "stop") { if (w("stop")) kx.push([d, "stop", 1]); } else if (w("move")) kx.push([d, "move", act === "open" ? 0 : 1]); }
+      else if (w("sw")) kx.push([d, "sw", act === "on" ? 1 : 0]); else if (w("dim")) kx.push([d, "dim", act === "on" ? 100 : 0]);
+    });
+    if (!ids.length && !kx.length) { this._toast(nm + ": nothing to " + lab.toLowerCase()); return; }
+    let bad = "";
+    try { for (let i = 0; i < ids.length; i += 100) await H.callService(SVC[0], SVC[1][act], { entity_id: ids.slice(i, i + 100) }); } catch (e) { bad = this._err(e, "some devices did not answer"); }
+    if (kx.length) {
+      this._kxW = Date.now();
+      const x = { ...(this._kx || {}) }; let ch = false;
+      kx.forEach(([d, fn, v]) => { const sl = d.s[fn]; if (!sl.r && ["sw", "dim"].includes(fn)) { x[sl.w] = v; ch = true; } });
+      if (ch) { this._kx = x; this._last = null; this._draw(true); }
+      try { await H.callApi("POST", "quint/knx", { items: kx.map(([d, fn, v]) => ({ device: d.id, function: fn, value: v })) }); } catch (e) { bad = bad || "KNX: " + this._err(e, "could not send"); this._kxPoll(true); }
+    }
+    this._toast(bad ? nm + ": " + bad : nm + ": " + lab.toLowerCase() + " (" + (ids.length + kx.length) + ")");
+  }
   /* ---------- security card: alarm panels, locks, doors, windows, motion, smoke and leaks in one card ---------- */
   /* ready-made card contents: the parts a new Security card starts with */
   _secPresets() {
@@ -2556,9 +2657,10 @@ class QuintDashboard extends HTMLElement {
   _click(e) {
     if (this._mv && this._mv.carry) return this._carryClick(e);
     if (this._sup && Date.now() < this._sup) return;
-    const t = e.composedPath().find((n) => n.dataset && (n.dataset.go || n.dataset.kx || n.dataset.kd || n.dataset.kdov || n.dataset.sa || n.dataset.sp || n.dataset.sx || n.dataset.ab || n.dataset.more || n.dataset.md || n.dataset.dsh || n.dataset.act || n.dataset.tog || n.dataset.cc || n.dataset.tpl || n.dataset.s || n.dataset.cam || n.dataset.sc !== undefined || n.dataset.ic || n.dataset.pers || n.dataset.h3d || n.dataset.pic || n.dataset.pin || n.dataset.more || n.dataset.ntf || n.dataset.pb || n.dataset.pick || n.dataset.rimgb || n.dataset.um || n.dataset.out));
+    const t = e.composedPath().find((n) => n.dataset && (n.dataset.go || n.dataset.kx || n.dataset.kd || n.dataset.kdov || n.dataset.grp || n.dataset.sa || n.dataset.sp || n.dataset.sx || n.dataset.ab || n.dataset.more || n.dataset.md || n.dataset.dsh || n.dataset.act || n.dataset.tog || n.dataset.cc || n.dataset.tpl || n.dataset.s || n.dataset.cam || n.dataset.sc !== undefined || n.dataset.ic || n.dataset.pers || n.dataset.h3d || n.dataset.pic || n.dataset.pin || n.dataset.more || n.dataset.ntf || n.dataset.pb || n.dataset.pick || n.dataset.rimgb || n.dataset.um || n.dataset.out));
     if (!t) return;
     const d = t.dataset;
+    if (d.grp) { const i = d.grp.indexOf("|"); return this._grpDo(d.grp.slice(0, i), d.grp.slice(i + 1)); }
     if ((d.cc || d.s || (d.tog && !d.tog.startsWith("menu"))) && !this._admin()) return;
     if (d.sa) return this._secAct(d.sa);
     if (d.sp) return this._spKey(d.sp);
@@ -2787,7 +2889,7 @@ class QuintDashboard extends HTMLElement {
     if (this._admin()) { this._c.order[ctx] = list; this._save(); return; }
     try { const o = this._lo(); o[ctx] = list; localStorage.setItem("quint_ord", JSON.stringify(o)); } catch (e) { this._toast("Not enough space to save the arrangement"); }
   }
-  _hbKeys() { return [...(this._h3dHome() ? ["house"] : []), "clock", ...(this._c.noScenes ? [] : ["scenes"])]; }   // the greeting is plain text at the top; the weather lives inside the clock tile
+  _hbKeys() { return [...(this._h3dHome() ? ["house"] : []), "clock", ...(this._grpOn() ? ["groups"] : []), ...(this._c.noScenes ? [] : ["scenes"])]; }   // the greeting is plain text at the top; the weather lives inside the clock tile
   _hbOrder() {
     let o = null;
     if (!this._admin()) { try { const l = JSON.parse(localStorage.getItem("quint_hbo") || "null"); if (Array.isArray(l)) o = l; } catch (e) {} }
@@ -4217,12 +4319,13 @@ class QuintDashboard extends HTMLElement {
     const partsOf = (key) => {
       const t = key.slice(2);
       if (key === "b:scenes" && sc.length && mxo0.on && this._frHome()) return [{ h: `<div class="bc scs" data-hi="b:scenes" data-id="bt:scenes" data-fw="${sc.length > 6 ? 3 : 2}"><div class="scsh"><i>${GRID_I}</i><span>Scenes</span><small>${sc.length}</small></div><div class="scs2">${sc.map(scBtn).join("")}</div></div>`, f: true, w: 2, wide: false }];
+      if (key === "b:groups") { const h = this._grpCard(); return h ? [{ h, f: mxo0.on && this._frHome(), w: 2.4, wide: false }] : []; }
       if (key[0] === "b") return [{ h: `<div class="bc hbt ${t === "house" ? "h3b" : ""}" data-hi="${key}" data-id="bt:${t}">${tileB[t].h}</div>`, w: tileB[t].w, wide: false }];
       if (key[0] === "s") return this._bento(t);
       const x = homeIdx[key]; return x ? [{ h: this._ccHtml("home", x.it, x.i, true), w: 2.6, wide: false }] : [];
     };
     const phone = this.getAttribute("data-dev") === "phone";
-    const frp = phone && this._frHome() && this._hmx().on, keys = frp ? ["b:scenes", ...this._hlist().filter((k) => k[0] !== "b")] : this._hlist().filter((k) => !phone || k[0] !== "b"), mxo = this._hmx(), parts = mxo.on && (!phone || frp) ? [] : keys.flatMap(partsOf), n = this._cols(), cr = this._credit(), adm = this._admin();
+    const frp = phone && this._frHome() && this._hmx().on, keys = frp ? ["b:scenes", ...(this._grpOn() ? ["b:groups"] : []), ...this._hlist().filter((k) => k[0] !== "b")] : this._hlist().filter((k) => !phone || k[0] !== "b"), mxo = this._hmx(), parts = mxo.on && (!phone || frp) ? [] : keys.flatMap(partsOf), n = this._cols(), cr = this._credit(), adm = this._admin();
     this._colsN = n;
     let bento = "", grp = [], seg = 0;
     const flush = () => {
@@ -4238,7 +4341,7 @@ class QuintDashboard extends HTMLElement {
     if (!any) bento = phone ? "" : '<div class="bc">Nothing to show yet.</div>';
     const add = mxo.on && !phone ? "" : adm ? `<div class="grid addg"><div class="tile add" data-cc="open:home"><div class="bdg" style="--c:#8d9ab8">＋</div><div class="nm">Add card</div></div></div>` : "";
     if (!phone) bento += this._devSection(false);
-    if (phone) return this._homePhone({ house: this._h3dHome() ? this._h3dBox("phone") : "", g: g + (who ? ", " + E(who) : ""), date, sc: frp ? [] : sc, fr: frp, bento: bento + add, hasFav: any || adm, cr });
+    if (phone) return this._homePhone({ house: this._h3dHome() ? this._h3dBox("phone") : "", g: g + (who ? ", " + E(who) : ""), date, sc: frp ? [] : sc, fr: frp, grp: frp ? "" : this._grpCard(), bento: bento + add, hasFav: any || adm, cr });
     return `<div class="home"><div class="hh">${this._brand()}</div><div class="hgr gr">${g}${who ? ", " + E(who) : ""}</div>${this._h3dSwitch() ? `<div class="h3swr">${this._h3dSwitch()}</div>` : ""}<div class="hall" data-hz="a">${bento}${add}</div>${cr ? `<div class="crm">${cr}</div>` : ""}</div>`;
   }
   /* the Home page as the 3D house: a slim line (greeting, time, weather, switch) above the house, which fills the rest */
@@ -4357,7 +4460,7 @@ class QuintDashboard extends HTMLElement {
       menu = `<div class="mxs g dbd" style="${this._mxStyle(2)}">${cl.join("")}</div>`;
     }
     if (o.houseFull) hero = "";
-    return `<div class="home phh"><div class="phero ${o.houseFull ? "ph3" : ""}" data-id="ph:hero"><div class="hgr2">${o.g}</div>${hero}${clk}</div>${o.houseFull ? `${o.sw ? `<div class="h3swr">${o.sw}</div>` : ""}<div class="phouse full">${o.houseFull}</div>` : ""}${o.house ? `<div class="psec"><span>3D house</span></div><div class="phouse">${o.house}</div>` : ""}${scn}<div class="psec"><span>Menu</span></div>${menu}${this._devSection(true)}<div class="psep"></div><div class="ptg sys">${sys.join("")}</div>${o.hasFav ? `<div class="psec"><span>${o.fr ? "Devices" : "Favourites"}</span></div><div class="hall" data-hz="a">${o.bento}</div>` : ""}${o.cr ? `<div class="crm">${o.cr}</div>` : ""}</div>`;
+    return `<div class="home phh"><div class="phero ${o.houseFull ? "ph3" : ""}" data-id="ph:hero"><div class="hgr2">${o.g}</div>${hero}${clk}</div>${o.houseFull ? `${o.sw ? `<div class="h3swr">${o.sw}</div>` : ""}<div class="phouse full">${o.houseFull}</div>` : ""}${o.house ? `<div class="psec"><span>3D house</span></div><div class="phouse">${o.house}</div>` : ""}${o.grp ? `<div class="pgrp">${o.grp}</div>` : ""}${scn}<div class="psec"><span>Menu</span></div>${menu}${this._devSection(true)}<div class="psep"></div><div class="ptg sys">${sys.join("")}</div>${o.hasFav ? `<div class="psec"><span>${o.fr ? "Devices" : "Favourites"}</span></div><div class="hall" data-hz="a">${o.bento}</div>` : ""}${o.cr ? `<div class="crm">${o.cr}</div>` : ""}</div>`;
   }
   _roomsGrid() {
     const rs = this._rooms(), H = this._h.states, E = (t) => this._esc(t), L = this._svcs(), fl = this._c.floors || [];
@@ -5160,7 +5263,7 @@ class QuintDashboard extends HTMLElement {
     const sec = (t, note, rows) => `<div class="ssec"><div class="shd"><span>${t}</span>${note ? `<small>${note}</small>` : ""}</div>${rows}</div>`;
     const tg = (on, a) => `<button class="sw ${on ? "on" : ""}" ${a}></button>`;
     const up = (a, v, off) => `<button class="ib2" data-s="${a}|${v}" ${off ? "disabled" : ""}>${a.endsWith("up") ? "▲" : "▼"}</button>`;
-    const tabs = !this._admin() ? [...(this._mgr() ? [["users", "Users", "add users, limit services and rooms"], ["updates", "Updates", "automatic updates and restart"]] : []), ["scenes", "Scenes", "add your own scenes"], ["ntf", "Notifications", "choose which alerts you see"], ...(this._look() ? [["rphoto", "Room photos", "pick a photo per room"], ["bg", "Background", "change it on this device"]] : [])] : [["general", "General", "title, background, layout"], ["ntf", "Notifications", "alerts for everyone"], ["pages", "Pages", "services, order, titles"], ["rooms", "Rooms", "floors, order and names"], ["rphoto", "Room photos", "background of each room"], ["devices", "Devices", "a card for every device, where it shows"], ["thermo", "Thermostat", "modes, presets, fan, KNX"], ["knxt", "KNX thermostat", "own thermostat from group addresses"], ["knxd", "KNX devices", "lights, shutters, sensors and more"], ["security", "Security", "alarm, locks, sensors, the security card"], ["rdev", "Room devices", "hide or show devices room by room"], ["srooms", "Service rooms", "hide unused rooms in each service"], ["home", "Home page", "clock, weather, services"], ["tiles", "Home tiles", "choose devices per tile"], ["wall", "Camera wall", "many cameras on one screen"], ["intercom", "Intercoms", "cameras, door, calls"], ["autos", "Automations", "choose what users can run"], ["users", "Users", "add users, limit services and rooms"], ["access", "Access", "default page and lock users"], ["h3d", "3D house", this._h3d().show ? "shown on Home" : "hidden"], ["adv", "Advanced", "auto-return, quiet hours, user limits"], ["health", "Health", this._healthSub()], ["updates", "Updates", "automatic updates and restart"], ["scenes", "Scenes", "add and edit scenes"], ["bg", "Background", "your own on this device"], ["cards", "Cards", "custom cards you added"]];
+    const tabs = !this._admin() ? [...(this._mgr() ? [["users", "Users", "add users, limit services and rooms"], ["updates", "Updates", "automatic updates and restart"]] : []), ["scenes", "Scenes", "add your own scenes"], ["ntf", "Notifications", "choose which alerts you see"], ...(this._look() ? [["rphoto", "Room photos", "pick a photo per room"], ["bg", "Background", "change it on this device"]] : [])] : [["general", "General", "title, background, layout"], ["ntf", "Notifications", "alerts for everyone"], ["pages", "Pages", "services, order, titles"], ["rooms", "Rooms", "floors, order and names"], ["rphoto", "Room photos", "background of each room"], ["devices", "Devices", "a card for every device, where it shows"], ["thermo", "Thermostat", "modes, presets, fan, KNX"], ["knxt", "KNX thermostat", "own thermostat from group addresses"], ["knxd", "KNX devices", "lights, shutters, sensors and more"], ["security", "Security", "alarm, locks, sensors, the security card"], ["rdev", "Room devices", "hide or show devices room by room"], ["srooms", "Service rooms", "hide unused rooms in each service"], ["home", "Home page", "clock, weather, services"], ["tiles", "Home tiles", "choose devices per tile"], ["grp", "Group control", "all lights, shades and more at once"], ["wall", "Camera wall", "many cameras on one screen"], ["intercom", "Intercoms", "cameras, door, calls"], ["autos", "Automations", "choose what users can run"], ["users", "Users", "add users, limit services and rooms"], ["access", "Access", "default page and lock users"], ["h3d", "3D house", this._h3d().show ? "shown on Home" : "hidden"], ["adv", "Advanced", "auto-return, quiet hours, user limits"], ["health", "Health", this._healthSub()], ["updates", "Updates", "automatic updates and restart"], ["scenes", "Scenes", "add and edit scenes"], ["bg", "Background", "your own on this device"], ["cards", "Cards", "custom cards you added"]];
     const adm = this._admin();
     const tsSeg = (cur, attr, none) => `<div class="seg sm tsz">${Object.entries(TSIZES).map(([k, t]) => `<button class="${cur === k ? "on" : ""}" ${attr}="${attr === "data-s" ? "tsz|" : "tsd|"}${k}">${t.n}</button>`).join("")}${none ? `<button ${attr}="tsd|">Same as shared</button>` : ""}</div>`;
     const SCI = [["aurora", "Aurora", "Soft moving colours with a big clock. Shows home status and notifications"], ["night", "Starry night", "Dark sky with a moon and a dim clock. Easy on the eyes at night"], ["analog", "Classic analog", "A large analog clock with the date, home status and notifications"], ["frame", "Photo frame", "Your own saver photo slowly moving, with the time on top"], ["home", "Home overview", "The essentials at a glance: time, security, lights, temperature, music and notifications"]];
@@ -5514,6 +5617,13 @@ class QuintDashboard extends HTMLElement {
               return row(`${S.i} ${E(this._devName(d))}`, E([r ? r.name : "", d.kd ? this._kdGroup(d.kd.kind)[0] : this._devType(d)[1]].filter(Boolean).join(" · ")), tg(this._devCfg(d).home, `data-s="devcard|${E(d.key)}|home"`)); }).join("") || '<div class="lbl" style="padding:6px 4px 12px">No device found.</div>') +
             (all.length > shown.length && !q ? `<div class="lbl" style="padding:8px 4px 0">The first ${shown.length} are shown. Search to find the others.</div>` : ""));
         })();
+    } else if (tab === "grp") {
+      const o = this._grpOpts();
+      body = sec("Group control", "a card on the Home page with buttons to switch on, switch off, open or close everything of one kind at once, and what is on or open right now",
+        row("Show on the Home page", "the Group control card, on the computer and on the phone", tg(o.on, 'data-s="grp|on"'))) +
+      sec("What it controls", "choose the kinds of devices. The count is what Quint found; the KNX devices you added are included",
+        this._grpTypes().map(([k, n, ico]) => { const r = this._grpInfo(k); return row(`${ico} ${E(n)}`, r.n ? r.n + " found" + (r.kd.length ? ", " + r.kd.length + " from KNX" : "") : "none found", tg(o.types.includes(k), `data-s="grpt|${k}"`)); }).join("")) +
+      `<div class="lbl" style="margin:0 4px 14px">Buttons: Lighting, switches, fans and climate have All on and All off. Shades have Open all, Stop and Close all. Locks only have Lock all, so nothing is ever unlocked from here. Media has Pause all and Turn all off. Devices that are unavailable are skipped. The card hides itself when a kind has no devices.</div>`;
     } else if (tab === "wall") {
       const w = this._wallCfg(), all = this._wallAll(), chosen = w.ids.filter((i) => all.includes(i)), H = c.svcHide || [], shown = this._wallCams().length;
       const camRow = (id, on, pos) => row(E(this._nm(id)), E(id), `${on ? `<button class="ib2" data-s="wall|up|${E(id)}" ${pos === 0 ? "disabled" : ""}>▲</button><button class="ib2" data-s="wall|dn|${E(id)}" ${pos === chosen.length - 1 ? "disabled" : ""}>▼</button>` : ""}${tg(on, `data-s="wall|cam|${E(id)}"`)}`);

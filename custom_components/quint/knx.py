@@ -87,6 +87,8 @@ def clean_kt(raw) -> list:
 KD_MAX = 1000      # own KNX devices that can be saved (an ETS import adds hundreds at a time)
 READ_CHUNK = 20    # group addresses asked for their value in one go
 READ_PAUSE = 0.6   # seconds between two such requests, so a big project does not flood the bus
+SEND_PAUSE = 0.05  # seconds between two writes of a group command (all lights off, all shutters open)
+SEND_MAX = 1000    # writes in one group command
 
 
 def clean_kd(raw) -> list:
@@ -213,6 +215,8 @@ class QuintKnx:
         self._watch: dict = {}
         self._reader = None
         self._unsub = None
+        self._send_lock = asyncio.Lock()
+        self._send_tasks: set = set()
 
     async def async_start(self) -> None:
         self._unsub = self._hass.bus.async_listen("knx_event", self._on_event)
@@ -227,6 +231,8 @@ class QuintKnx:
             self._unsub = None
         if self._reader is not None and not self._reader.done():
             self._reader.cancel()
+        for t in list(self._send_tasks):
+            t.cancel()
 
     @property
     def available(self) -> bool:
@@ -275,6 +281,35 @@ class QuintKnx:
         v = decode(t, d.get("value"), d.get("data"))
         if v is not None:
             self.cache[ga] = v
+
+    async def async_send_many(self, items: list) -> dict:
+        """Group command: items are (group address, type, value). Every value is checked first; the writes then go out in the
+        background one after the other with a short pause, so a project with hundreds of lights does not flood the bus."""
+        from homeassistant.exceptions import HomeAssistantError
+
+        if not self.available:
+            raise HomeAssistantError("The KNX integration is not running in Home Assistant")
+        todo = list(items)[:SEND_MAX]
+        for _ga, t, value in todo:
+            try:
+                encode(t, value)
+            except ValueError as err:
+                raise HomeAssistantError(str(err)) from err
+        task = self._hass.async_create_task(self._send_all(todo))
+        self._send_tasks.add(task)
+        task.add_done_callback(self._send_tasks.discard)
+        return {"ok": True, "sent": len(todo)}
+
+    async def _send_all(self, todo: list) -> None:
+        from homeassistant.exceptions import HomeAssistantError
+
+        async with self._send_lock:
+            for ga, t, value in todo:
+                try:
+                    await self.async_send(ga, t, value)
+                except HomeAssistantError as err:
+                    _LOG.warning("Quint group command: %s could not be written: %s", ga, err)
+                await asyncio.sleep(SEND_PAUSE)
 
     async def async_send(self, ga: str, t: str, value) -> dict:
         from homeassistant.exceptions import HomeAssistantError
