@@ -107,7 +107,7 @@ const SEC_BS = ["door", "window", "opening", "garage_door", "lock", "occupancy",
 const OFF = ["off", "unavailable", "unknown", "standby", "closed", "locked", "idle"];
 const KEY = "quint_cfg";
 const KD_MAX = 1000;   /* KNX devices that can be saved (the server keeps the same number) */
-const VER = "1.89.1";
+const VER = "1.89.2";
 const HOLD_MS = 1000;
 // z = how much a tile and its contents are scaled, m = how wide its column is (small sizes keep a little more room so the text still fits)
 const BELL_I = ic('<path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/>');
@@ -449,11 +449,8 @@ textarea{width:100%;min-height:96px;background:rgba(0,0,0,.3);border:1px solid v
 .mxs.fr.dbd>.fi.fa{zoom:calc(1/var(--z,1))}
 .mxs.fr>.fi.k{grid-template-columns:minmax(0,1fr);gap:0}
 .bc.scs{padding:14px 14px 16px}.scsh{display:flex;align-items:center;gap:8px;font-size:12px;letter-spacing:2px;text-transform:uppercase;color:var(--mu);font-weight:600;margin:0 2px 10px}.scsh i{display:grid;place-items:center;width:16px;height:16px}.scsh i svg{width:100%;height:100%}.scsh small{margin-left:auto;letter-spacing:0;font-size:12px}
-.gcc{padding:14px 14px 6px;display:flex;flex-direction:column}.gch{display:flex;align-items:center;gap:8px;font-size:12px;letter-spacing:2px;text-transform:uppercase;color:var(--mu);font-weight:600;margin:0 2px 6px}.gch i{display:grid;place-items:center;width:16px;height:16px}.gch i svg{width:100%;height:100%}.gch small{margin-left:auto;letter-spacing:0;text-transform:none;font-weight:500;font-size:12px}
-.gcr{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;padding:10px 2px;border-top:1px solid rgba(255,255,255,.07)}.gch+.gcr{border-top:0}.gci{display:grid;place-items:center;width:40px;height:40px;border-radius:12px;background:color-mix(in srgb,var(--c) 16%,transparent);color:var(--c);flex:none}.gci svg{width:21px;height:21px}.gcr.on .gci{background:color-mix(in srgb,var(--c) 30%,transparent)}
-.gct{min-width:0}.gct b{display:block;font-size:15px;font-weight:600}.gct small{display:block;font-size:12.5px;color:var(--mu);margin-top:2px;line-height:1.35}.gct small em{font-style:normal;color:var(--c);font-weight:600}.gct small em.gw{color:#ff6b6b}.gct small .gn{opacity:.75}.gcp{height:4px;border-radius:2px;background:rgba(255,255,255,.1);margin-top:7px;overflow:hidden}.gcp i{display:block;height:100%;background:var(--c);border-radius:2px;transition:width .3s}
-.gcb{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}.gcb button{padding:10px 14px;border-radius:9px;border:1px solid rgba(255,255,255,.26);background:none;font-size:13px;font-weight:600;white-space:nowrap;cursor:pointer;color:inherit}.gcb button:active{background:var(--ac);color:#000}.gcb button:disabled{opacity:.35;cursor:default}
-.pgrp{margin:0 0 6px}.pgrp .gcc{height:auto}@media(max-width:560px){.gcr{grid-template-columns:auto minmax(0,1fr)}.gcb{grid-column:1/-1;justify-content:stretch}.gcb button{flex:1}}
+.dbn small em{font-style:normal;color:var(--c);font-weight:600}.dbn small em.gw{color:#ff6b6b}.gtp{height:4px;border-radius:2px;background:rgba(255,255,255,.12);overflow:hidden;margin:auto 0 0;flex:none}.gtp i{display:block;height:100%;background:var(--c);border-radius:2px;transition:width .3s}
+.dbt.gt .dbn small{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}.dbb button.gtb{font-size:13px;font-weight:600;white-space:nowrap}.dbb button:disabled,.mxq:disabled,.mxc .sw:disabled{opacity:.35;cursor:default}.dbt.dc .gtp+.dbb{margin-top:10px}
 .scs2{display:grid;grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:8px;align-items:stretch}.scs .scw{display:flex}.scs .scw .scb{flex:1}.scs .scw{min-width:0}.scs .scb{padding:11px 12px;min-height:46px}.scs .scb span{white-space:normal;line-height:1.2;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 .ptg.scq .ptl span{white-space:normal;line-height:1.15;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 .mxs.fr.lp{--fu:0px;--fg:16px;--fp:8px;margin-bottom:0}
@@ -1457,7 +1454,7 @@ class QuintDashboard extends HTMLElement {
     if (typeof o.credit === "string") c.credit = o.credit;
     if (Array.isArray(o.hlist)) c.hlist = o.hlist.filter((x) => typeof x === "string");
     else if (o.hlay && Array.isArray(o.hlay.l) && Array.isArray(o.hlay.r)) c.hlist = [...o.hlay.l, ...o.hlay.r].filter((x) => typeof x === "string");
-    if (Array.isArray(o.hbOrder)) c.hbOrder = o.hbOrder.filter((x) => ["clock", "wx", "greet", "scenes", "groups"].includes(x));
+    if (Array.isArray(o.hbOrder)) c.hbOrder = o.hbOrder.filter((x) => ["clock", "wx", "greet", "scenes"].includes(x));
     if (o.tiles) c.tiles = { ...(c.tiles || {}), ...o.tiles };
     if (o.devCards && typeof o.devCards === "object") { const dc = {}; Object.keys(o.devCards).slice(0, 2000).forEach((k) => { const x = o.devCards[k]; if (x && typeof x === "object") dc[k] = { ...(typeof x.home === "boolean" ? { home: x.home } : {}), ...(typeof x.room === "boolean" ? { room: x.room } : {}), ...(["tile", "card", "mini"].includes(x.look) ? { look: x.look } : {}), ...(typeof x.name === "string" && x.name ? { name: x.name.slice(0, 40) } : {}) }; }); c.devCards = dc; }
     if (["room", "home", "both", "none"].includes(o.devNew)) c.devNew = o.devNew;
@@ -2328,33 +2325,48 @@ class QuintDashboard extends HTMLElement {
     return r;
   }
   _grpWords(type) { return { shades: ["open", "closed"], locks: ["locked", "unlocked"], media: ["playing", "not playing"] }[type] || ["on", "off"]; }
-  _grpCard() {
-    const E = (x) => this._esc(x), rows = [];
-    let total = 0;
+  /* what is on, open or moving in a group, as [text, highlighted] pieces */
+  _grpParts(g, r) {
+    const k = g.type, [wo, wf] = this._grpWords(k), known = r.on + r.off, tx = [];
+    if (known && r.on === known) tx.push([k === "shades" ? "All open" : k === "locks" ? "All locked" : k === "media" ? "All playing" : "All on", 1]);
+    else if (known && !r.on) tx.push([k === "shades" ? "All closed" : k === "locks" ? "All unlocked" : k === "media" ? "Nothing playing" : "All off", 0]);
+    else if (known) tx.push([r.on + " " + wo, 1], [r.off + " " + wf, 0]);
+    if (r.moving) tx.push([r.moving + " moving", 0]);
+    if (r.warn) tx.push([r.warn + " jammed", 2]);
+    if (r.na) tx.push([r.na + " unavailable", 0]);
+    if (r.nv) tx.push([r.nv + " no value yet", 0]);
+    return tx;
+  }
+  _grpShort(type) { return { lights: [["on", "On"], ["off", "Off"]], switches: [["on", "On"], ["off", "Off"]], fans: [["on", "On"], ["off", "Off"]], climate: [["on", "On"], ["off", "Off"]], shades: [["open", "▲"], ["stop", "■"], ["close", "▼"]], locks: [["lock", "Lock"]], media: [["pause", "Pause"], ["off", "Off"]] }[type] || []; }
+  /* one tile for each group, like the other tiles of the Home page (compact = the small cell of the compact layout) */
+  _grpTiles(compact) {
+    if (!this._grpOn()) return [];
+    const E = (x) => this._esc(x), out = [];
     this._grpGroups().forEach((g) => {
-      const k = g.type, T0 = this._grpTypes().find((t) => t[0] === k), nm = g.name, ico = T0[2], col = T0[3];
-      const r = this._grpInfo(g); if (!r.n) return;
-      total += r.n;
-      const [wo, wf] = this._grpWords(k), known = r.on + r.off;
-      const tx = [];
-      if (known && r.on === known) tx.push(`<em>${k === "shades" ? "All open" : k === "locks" ? "All locked" : k === "media" ? "None paused" : "All on"}</em>`);
-      else if (known && !r.on) tx.push(k === "shades" ? "All closed" : k === "locks" ? "All unlocked" : k === "media" ? "Nothing playing" : "All off");
-      else if (known) tx.push(`<em>${r.on} ${wo}</em> · ${r.off} ${wf}`);
-      if (r.moving) tx.push(r.moving + " moving");
-      if (r.warn) tx.push(`<em class="gw">${r.warn} jammed</em>`);
-      if (r.na) tx.push(r.na + " unavailable");
-      if (r.nv) tx.push(r.nv + " no value yet");
-      const sub = tx.join(" · ") + `<span class="gn"> · ${r.n} ${r.n === 1 ? "device" : "devices"}</span>`;
-      const can = r.ids.length + r.kd.length > 0;
-      const bt = this._grpBtns(k).map(([a, l]) => `<button data-grp="${E(g.id)}|${a}" ${can ? "" : "disabled"}>${E(l)}</button>`).join("");
-      rows.push(`<div class="gcr ${r.on ? "on" : ""}" data-id="gc:${E(g.id)}" style="--c:${col}"><i class="gci">${ico}</i><div class="gct"><b>${E(nm)}</b><small>${sub}</small><div class="gcp"><i style="width:${r.pct}%"></i></div></div><div class="gcb">${bt}</div></div>`);
+      const T0 = this._grpTypes().find((t) => t[0] === g.type), r = this._grpInfo(g); if (!r.n) return;
+      const can = r.ids.length + r.kd.length > 0, parts = this._grpParts(g, r), lab = Object.fromEntries(this._grpBtns(g.type)), tog = ["lights", "switches", "fans", "climate"].includes(g.type);
+      const full = parts.map((x) => x[0]).join(" · ") + " · " + r.n + (r.n === 1 ? " device" : " devices");
+      if (compact) {
+        const x = tog ? `<button class="sw ${r.on ? "on" : ""}" data-grp="${E(g.id)}|toggle" title="${E(r.on ? "All off" : "All on")}" ${can ? "" : "disabled"}></button>`
+          : `<span class="mxq2">${this._grpShort(g.type).map(([a, l]) => `<button class="mxq" data-grp="${E(g.id)}|${a}" title="${E(lab[a])}" ${can ? "" : "disabled"}>${l}</button>`).join("")}</span>`;
+        out.push(this._mxCell("s:groups", { id: "g:" + g.id, n: g.name, v: parts[0] ? parts[0][0] : "–", l: parts.slice(1).map((y) => y[0]).join(" · ") || r.n + (r.n === 1 ? " device" : " devices"), on: r.on > 0, i: T0[2], c: T0[3], x, go: 'data-nogo="1"' }));
+        return;
+      }
+      const st = parts.map(([t, h]) => (h === 1 ? `<em>${E(t)}</em>` : h === 2 ? `<em class="gw">${E(t)}</em>` : E(t))).join(" · ");
+      const bt = this._grpShort(g.type).map(([a, l]) => `<button class="gtb" data-grp="${E(g.id)}|${a}" title="${E(lab[a])}" ${can ? "" : "disabled"}>${l}</button>`).join("");
+      out.push(`<div class="bc dbt dc gt ${r.on ? "on" : ""}" data-id="gt:${E(g.id)}" style="--c:${T0[3]}"><div class="dbh" ${tog && can ? `data-grp="${E(g.id)}|toggle"` : ""} title="${E(full)}"><i class="dbi">${T0[2]}</i><span class="dbn"><b>${E(g.name)}</b><small>${st}</small></span></div><div class="gtp"><i style="width:${r.pct}%"></i></div><div class="dbb">${bt}</div></div>`);
     });
-    if (!rows.length) return "";
-    return `<div class="bc gcc" data-hi="b:groups" data-id="bt:groups" data-fw="3"><div class="gch"><i>${SV.automations.i}</i><span>Group control</span><small>${total} devices</small></div>${rows.join("")}</div>`;
+    return out;
+  }
+  /* on the phone, where the tiles of Home are not in a grid of their own */
+  _grpPhone() {
+    const dash = this._hmx().style === "dash", L = this._grpTiles(!dash); if (!L.length) return "";
+    return dash ? `<div class="mxs g dbd" style="${this._mxStyle(2)}">${L.join("")}</div>` : `<div class="mxs g mxp" style="${this._mxStyle(this._mxCols(L.length))}">${L.join("")}</div>`;
   }
   async _grpDo(gid, act) {
     const g = this._grpGroups().find((x) => x.id === gid); if (!g) return;
-    const type = g.type; if (!this._grpBtns(type).some((b) => b[0] === act)) return;
+    const type = g.type; if (act === "toggle") act = this._grpInfo(g).on ? "off" : "on";
+    if (!this._grpBtns(type).some((b) => b[0] === act)) return;
     const H = this._h, r = this._grpInfo(g), nm = g.name, lab = (this._grpBtns(type).find((b) => b[0] === act) || [0, act])[1];
     const SVC = { lights: ["light", { on: "turn_on", off: "turn_off" }], switches: ["switch", { on: "turn_on", off: "turn_off" }], fans: ["fan", { on: "turn_on", off: "turn_off" }], shades: ["cover", { open: "open_cover", close: "close_cover", stop: "stop_cover" }], locks: ["lock", { lock: "lock" }], climate: ["climate", { on: "turn_on", off: "turn_off" }], media: ["media_player", { pause: "media_pause", off: "turn_off" }] }[type];
     const need = type === "shades" ? { open: 1, close: 2, stop: 8 }[act] : type === "media" ? { pause: 1, off: 256 }[act] : 0;
@@ -2952,7 +2964,7 @@ class QuintDashboard extends HTMLElement {
     if (this._admin()) { this._c.order[ctx] = list; this._save(); return; }
     try { const o = this._lo(); o[ctx] = list; localStorage.setItem("quint_ord", JSON.stringify(o)); } catch (e) { this._toast("Not enough space to save the arrangement"); }
   }
-  _hbKeys() { return [...(this._h3dHome() ? ["house"] : []), "clock", ...(this._grpOn() ? ["groups"] : []), ...(this._c.noScenes ? [] : ["scenes"])]; }   // the greeting is plain text at the top; the weather lives inside the clock tile
+  _hbKeys() { return [...(this._h3dHome() ? ["house"] : []), "clock", ...(this._c.noScenes ? [] : ["scenes"])]; }   // the greeting is plain text at the top; the weather lives inside the clock tile
   _hbOrder() {
     let o = null;
     if (!this._admin()) { try { const l = JSON.parse(localStorage.getItem("quint_hbo") || "null"); if (Array.isArray(l)) o = l; } catch (e) {} }
@@ -4137,6 +4149,7 @@ class QuintDashboard extends HTMLElement {
       const c = this._c, wx = c.noWeather ? null : this._wx(), date = new Date().toLocaleDateString((this._h.locale && this._h.locale.language) || undefined, { weekday: "short", day: "numeric", month: "short" });
       return [this._mxCell(key, { id: "clock", n: date, v: "", vh: c.noClock ? (wx ? E(wx.t) : E(date)) : this._clockBlock("tl", "digital"), l: "", x: wx ? `<span class="mxwx">${wx.ic}<span>${wx.t}</span></span>` : "", go: 'data-nogo="1"', i: SV.clock.i, c: SV.clock.c })];
     }
+    if (k === "groups") return this._grpTiles(true);
     return [this._mxCell(key)];
   }
   /* the whole matrix: runs of cells become grids, scenes, the 3D house and your own cards sit full width in between */
@@ -4228,6 +4241,7 @@ class QuintDashboard extends HTMLElement {
     if (k === "camwall" || k === "house") return [];
     if (k === "intercom") return this._icList().map((ic) => { const ring = this._ringing(ic), dr = this._icDoor(ic); return `<div class="bc dbt d1 ${ring ? "on ringing" : ""}" data-id="db:ic:${E(ic.id)}" ${this._tileGo(k)} style="--c:${SV.intercom.c}"><div class="dbh"><i class="dbi">${SV.intercom.i}</i><span class="dbn"><b>${E(this._icName(ic))}</b><small>${ring ? "Ringing" : dr ? E(dr.word) : "Ready"}</small></span></div></div>`; });
     if (k === "kdev") return this._kdHomeTiles("kdev");
+    if (k === "groups") return this._grpTiles(false);
     if (["lights", "climate", "media", "shades", "security", "cameras"].includes(k)) {
       const ids = this._tileIds(k), explicit = Array.isArray((this._c.tiles || {})[k]), lim = explicit ? 40 : k === "lights" ? 8 : 12;
       const out = ids.slice(0, lim).map((i) => this._dbTile(i)).filter(Boolean).concat(k === "lights" || k === "shades" ? this._kdHomeTiles(k) : []);
@@ -4243,6 +4257,7 @@ class QuintDashboard extends HTMLElement {
     if (!this._hlayStored() && !this._frPhone() && keys.includes("b:scenes")) { keys = keys.filter((k) => k !== "b:scenes"); let j = -1; keys.forEach((k, i) => { if (k[0] === "s" || k[0] === "c") j = i; }); keys.splice(j + 1, 0, "b:scenes"); }   // not arranged yet: the scenes sit under the tiles and cards
     const add = (t, h) => { const l = segs[segs.length - 1]; if (l && l.t === t && t !== "b" && t !== "f") l.h.push(h); else segs.push({ t, h: [h] }); };
     const cards = mo.style === "cards", dash = mo.style === "dash"; this._mcd = cards;
+    if (this._grpOn() && !keys.includes("s:groups") && this._grpTiles(false).length) { let j = keys.findIndex((k) => k[0] === "s"); if (j < 0) j = keys.length; keys.splice(j, 0, "s:groups"); }   // the group tiles come first among the tiles
     if (dash) ["lights", "shades", "kdev"].forEach((v) => { if (!keys.includes("s:" + v) && this._kdHomeTiles(v).length) { let j = -1; keys.forEach((k, i) => { if (k[0] === "s" || k[0] === "c") j = i; }); keys.splice(j + 1, 0, "s:" + v); } });
     keys.forEach((key) => {
       if (dash && key[0] === "s") { if (key === "s:more" && !this._csHas("more")) return; this._dbCells(key).forEach((h) => add("g", h)); return; }
@@ -4382,13 +4397,12 @@ class QuintDashboard extends HTMLElement {
     const partsOf = (key) => {
       const t = key.slice(2);
       if (key === "b:scenes" && sc.length && mxo0.on && this._frHome()) return [{ h: `<div class="bc scs" data-hi="b:scenes" data-id="bt:scenes" data-fw="${sc.length > 6 ? 3 : 2}"><div class="scsh"><i>${GRID_I}</i><span>Scenes</span><small>${sc.length}</small></div><div class="scs2">${sc.map(scBtn).join("")}</div></div>`, f: true, w: 2, wide: false }];
-      if (key === "b:groups") { const h = this._grpCard(); return h ? [{ h, f: mxo0.on && this._frHome(), w: 2.4, wide: false }] : []; }
       if (key[0] === "b") return [{ h: `<div class="bc hbt ${t === "house" ? "h3b" : ""}" data-hi="${key}" data-id="bt:${t}">${tileB[t].h}</div>`, w: tileB[t].w, wide: false }];
       if (key[0] === "s") return this._bento(t);
       const x = homeIdx[key]; return x ? [{ h: this._ccHtml("home", x.it, x.i, true), w: 2.6, wide: false }] : [];
     };
     const phone = this.getAttribute("data-dev") === "phone";
-    const frp = phone && this._frHome() && this._hmx().on, keys = frp ? ["b:scenes", ...(this._grpOn() ? ["b:groups"] : []), ...this._hlist().filter((k) => k[0] !== "b")] : this._hlist().filter((k) => !phone || k[0] !== "b"), mxo = this._hmx(), parts = mxo.on && (!phone || frp) ? [] : keys.flatMap(partsOf), n = this._cols(), cr = this._credit(), adm = this._admin();
+    const frp = phone && this._frHome() && this._hmx().on, keys = frp ? ["b:scenes", ...this._hlist().filter((k) => k[0] !== "b")] : this._hlist().filter((k) => !phone || k[0] !== "b"), mxo = this._hmx(), parts = mxo.on && (!phone || frp) ? [] : keys.flatMap(partsOf), n = this._cols(), cr = this._credit(), adm = this._admin();
     this._colsN = n;
     let bento = "", grp = [], seg = 0;
     const flush = () => {
@@ -4404,7 +4418,7 @@ class QuintDashboard extends HTMLElement {
     if (!any) bento = phone ? "" : '<div class="bc">Nothing to show yet.</div>';
     const add = mxo.on && !phone ? "" : adm ? `<div class="grid addg"><div class="tile add" data-cc="open:home"><div class="bdg" style="--c:#8d9ab8">＋</div><div class="nm">Add card</div></div></div>` : "";
     if (!phone) bento += this._devSection(false);
-    if (phone) return this._homePhone({ house: this._h3dHome() ? this._h3dBox("phone") : "", g: g + (who ? ", " + E(who) : ""), date, sc: frp ? [] : sc, fr: frp, grp: frp ? "" : this._grpCard(), bento: bento + add, hasFav: any || adm, cr });
+    if (phone) return this._homePhone({ house: this._h3dHome() ? this._h3dBox("phone") : "", g: g + (who ? ", " + E(who) : ""), date, sc: frp ? [] : sc, fr: frp, grp: frp ? "" : this._grpPhone(), bento: bento + add, hasFav: any || adm, cr });
     return `<div class="home"><div class="hh">${this._brand()}</div><div class="hgr gr">${g}${who ? ", " + E(who) : ""}</div>${this._h3dSwitch() ? `<div class="h3swr">${this._h3dSwitch()}</div>` : ""}<div class="hall" data-hz="a">${bento}${add}</div>${cr ? `<div class="crm">${cr}</div>` : ""}</div>`;
   }
   /* the Home page as the 3D house: a slim line (greeting, time, weather, switch) above the house, which fills the rest */
@@ -4523,7 +4537,7 @@ class QuintDashboard extends HTMLElement {
       menu = `<div class="mxs g dbd" style="${this._mxStyle(2)}">${cl.join("")}</div>`;
     }
     if (o.houseFull) hero = "";
-    return `<div class="home phh"><div class="phero ${o.houseFull ? "ph3" : ""}" data-id="ph:hero"><div class="hgr2">${o.g}</div>${hero}${clk}</div>${o.houseFull ? `${o.sw ? `<div class="h3swr">${o.sw}</div>` : ""}<div class="phouse full">${o.houseFull}</div>` : ""}${o.house ? `<div class="psec"><span>3D house</span></div><div class="phouse">${o.house}</div>` : ""}${o.grp ? `<div class="pgrp">${o.grp}</div>` : ""}${scn}<div class="psec"><span>Menu</span></div>${menu}${this._devSection(true)}<div class="psep"></div><div class="ptg sys">${sys.join("")}</div>${o.hasFav ? `<div class="psec"><span>${o.fr ? "Devices" : "Favourites"}</span></div><div class="hall" data-hz="a">${o.bento}</div>` : ""}${o.cr ? `<div class="crm">${o.cr}</div>` : ""}</div>`;
+    return `<div class="home phh"><div class="phero ${o.houseFull ? "ph3" : ""}" data-id="ph:hero"><div class="hgr2">${o.g}</div>${hero}${clk}</div>${o.houseFull ? `${o.sw ? `<div class="h3swr">${o.sw}</div>` : ""}<div class="phouse full">${o.houseFull}</div>` : ""}${o.house ? `<div class="psec"><span>3D house</span></div><div class="phouse">${o.house}</div>` : ""}${o.grp || ""}${scn}<div class="psec"><span>Menu</span></div>${menu}${this._devSection(true)}<div class="psep"></div><div class="ptg sys">${sys.join("")}</div>${o.hasFav ? `<div class="psec"><span>${o.fr ? "Devices" : "Favourites"}</span></div><div class="hall" data-hz="a">${o.bento}</div>` : ""}${o.cr ? `<div class="crm">${o.cr}</div>` : ""}</div>`;
   }
   _roomsGrid() {
     const rs = this._rooms(), H = this._h.states, E = (t) => this._esc(t), L = this._svcs(), fl = this._c.floors || [];
@@ -5682,14 +5696,14 @@ class QuintDashboard extends HTMLElement {
         })();
     } else if (tab === "grp") {
       const o = this._grpOpts(), G = this._grpGroups();
-      body = sec("Group control", "a card on the Home page with buttons to switch on, switch off, open or close everything of one kind at once, and what is on or open right now",
-        row("Show on the Home page", "the Group control card, on the computer and on the phone", tg(o.on, 'data-s="grp|on"'))) +
+      body = sec("Group control", "a tile on the Home page for each group, with buttons to switch on, switch off, open or close everything in it at once, and what is on or open right now",
+        row("Show on the Home page", "the group tiles, on the computer and on the phone", tg(o.on, 'data-s="grp|on"'))) +
       sec("Groups", "each group is one kind of load with the devices you choose. Make as many as you need, for example Garden lights, Upstairs lights, Living room shades",
         `<div class="btns" style="margin:2px 0 12px"><button data-s="gpadd|1">＋ Add group</button></div>` +
         (G.length ? G.map((g, i) => { const T0 = this._grpTypes().find((t) => t[0] === g.type), r = this._grpInfo(g), all = this._grpInfo({ type: g.type, all: true });
           return row(`${T0[2]} ${E(g.name)}`, E(T0[1] + " · " + (g.all ? "all devices (" + r.n + " now)" : r.n + " of " + all.n + " devices") + (r.kd.length ? ", " + r.kd.length + " from KNX" : "")), `<div class="btns" style="margin:0;justify-content:flex-end"><button data-s="gpmv|${E(g.id)}|-1" ${i ? "" : "disabled"} title="Move up">▲</button><button data-s="gpmv|${E(g.id)}|1" ${i < G.length - 1 ? "" : "disabled"} title="Move down">▼</button><button data-s="gpedit|${E(g.id)}">Edit</button><button data-s="gpdel|${E(g.id)}">Delete</button></div>`); }).join("")
           : '<div class="lbl" style="padding:6px 4px 12px">No group yet. Press Add group.</div>')) +
-      `<div class="lbl" style="margin:0 4px 14px">Each group shows as one row on the Home page with its own buttons and what is on or open now. Lighting, switches, fans and climate have All on and All off. Shades have Open all, Stop and Close all. Locks only have Lock all, so nothing is ever unlocked from here. Media has Pause all and Turn all off. Devices that are unavailable are skipped. KNX devices you added are included. A group with no devices left is hidden.</div>`;
+      `<div class="lbl" style="margin:0 4px 14px">Each group is one tile on the Home page, next to the other tiles, with its own buttons and what is on or open now. Tap the name of a lighting, switch, fan or climate tile to switch the whole group. Lighting, switches, fans and climate have All on and All off. Shades have Open all, Stop and Close all. Locks only have Lock all, so nothing is ever unlocked from here. Media has Pause all and Turn all off. Devices that are unavailable are skipped. KNX devices you added are included. A group with no devices left is hidden.</div>`;
     } else if (tab === "wall") {
       const w = this._wallCfg(), all = this._wallAll(), chosen = w.ids.filter((i) => all.includes(i)), H = c.svcHide || [], shown = this._wallCams().length;
       const camRow = (id, on, pos) => row(E(this._nm(id)), E(id), `${on ? `<button class="ib2" data-s="wall|up|${E(id)}" ${pos === 0 ? "disabled" : ""}>▲</button><button class="ib2" data-s="wall|dn|${E(id)}" ${pos === chosen.length - 1 ? "disabled" : ""}>▼</button>` : ""}${tg(on, `data-s="wall|cam|${E(id)}"`)}`);
