@@ -108,7 +108,7 @@ const SEC_BS = ["door", "window", "opening", "garage_door", "lock", "occupancy",
 const OFF = ["off", "unavailable", "unknown", "standby", "closed", "locked", "idle"];
 const KEY = "quint_cfg";
 const KD_MAX = 1000;   /* KNX devices that can be saved (the server keeps the same number) */
-const VER = "1.98.0";
+const VER = "1.99.0";
 const HOLD_MS = 1000;
 // z = how much a tile and its contents are scaled, m = how wide its column is (small sizes keep a little more room so the text still fits)
 const BELL_I = ic('<path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/>');
@@ -321,7 +321,7 @@ h2{font-weight:600;font-size:11px;letter-spacing:2px;text-transform:uppercase;co
 .wallg.sm .wt .cn{font-size:10px;left:7px;top:6px}.wallg.sm .wt .live{font-size:9px;right:7px;top:6px}
 .wallg .wt img.wallx{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;margin:0}
 .scb{width:100%}
-.cvw .xp{position:absolute;right:12px;bottom:8px;z-index:1;font-size:18px;text-shadow:0 1px 4px #000a;opacity:.9}
+.cvw .tsnd{position:absolute;left:10px;bottom:10px;z-index:3;width:38px;height:38px;border-radius:50%;display:grid;place-items:center;padding:0;border:1px solid rgba(255,255,255,.35);background:rgba(8,12,20,.6);color:#fff;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);cursor:pointer}.cvw .tsnd .si{width:20px;height:20px}.cvw .tsnd.on{background:#e8c98a;color:#141c2e;border-color:#e8c98a}.cvw .hav{position:absolute;inset:0;width:100%;height:100%;border-radius:0}.cvw .xp{position:absolute;right:12px;bottom:8px;z-index:1;font-size:18px;text-shadow:0 1px 4px #000a;opacity:.9}
 .bc{background:var(--tc);border:1px solid var(--tbd);border-radius:20px;padding:20px 22px 20px;position:relative;min-width:0;display:flex;flex-direction:column}
 .bc.wide{grid-column:1/-1}
 .bh{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:14px;font-size:11px;letter-spacing:2px;text-transform:uppercase;font-weight:600;color:#aeb8cc;cursor:pointer}
@@ -1316,6 +1316,25 @@ class QuintDashboard extends HTMLElement {
       setTimeout(() => { if (live() && !this._cvstream) fail("no picture"); }, 12000);
     } catch (e) { fail(e && (e.message || e.code)); }
   }
+  /* sound on the intercom tile: off until you tap the speaker, then the tile shows the live picture with sound; tap again to mute */
+  _tileSndPref() { try { return localStorage.getItem("quint_tilesnd") === "1"; } catch (e) { return false; } }
+  _tileVideos() { return Array.from((this.shadowRoot && this.shadowRoot.querySelectorAll(".icm .cvw .hav[data-ha]")) || []).map((h) => this._deep(h, "video")).filter(Boolean); }
+  _tileSndApply() {
+    const vs = this._tileVideos(); if (!vs.length || !this._tileSndPref()) return;
+    vs.forEach((v) => {
+      if (!(v.muted || v.volume === 0)) return;
+      v.muted = false; v.volume = 1;
+      try { const pr = v.play(); if (pr && pr.catch) pr.catch(() => { v.muted = true; try { v.play().catch(() => {}); } catch (e) {} if (!this._tileBlk) { this._tileBlk = true; this._last = null; this._draw(true); } }); } catch (e) {}
+    });
+    if (this._tileBlk && vs.every((v) => !v.muted && !v.paused)) { this._tileBlk = false; this._tileBlkClr = Date.now(); this._last = null; this._draw(true); }
+  }
+  _tileSndToggle() {
+    const blk = this._tileBlk || Date.now() - (this._tileBlkClr || 0) < 700;   // the tap itself may just have switched the sound on
+    const on = !(this._tileSndPref() && !blk);
+    try { localStorage.setItem("quint_tilesnd", on ? "1" : "0"); } catch (e) {}
+    this._tileBlk = false; this._last = null; this._draw(true);
+    if (on) this._tileSndApply();
+  }
   _camSndPref() { try { return localStorage.getItem("quint_camsnd") !== "0"; } catch (e) { return true; } }
   _camVideo() { const w = this.shadowRoot && this.shadowRoot.querySelector(".camv video[data-cvv]"); if (w) return w; const h = this.shadowRoot && this.shadowRoot.querySelector(".camv .hav[data-ha]"); return h ? this._deep(h, "video") : null; }
   _camSndApply() {
@@ -1329,6 +1348,7 @@ class QuintDashboard extends HTMLElement {
   /* a tap anywhere while the camera or the Live window is open: the phone allows sound inside a tap, so a muted picture is switched to sound now */
   _camSndGesture() {
     try {
+      if (!this._cam && this._tileSndPref()) this._tileSndApply();
       if (this._g2Open && this._g2S && this._g2S.snd === false) { this._g2Snd(); }
       if (!this._cam || !this._camSndPref()) return;
       const v = this._camVideo(); if (!v || !(v.muted || v.paused)) return;
@@ -1455,7 +1475,7 @@ class QuintDashboard extends HTMLElement {
     /* phones and the Home Assistant app only allow sound after a tap: the first touch switches the alert sound on */
     this._auf = () => { this._audioUnlock(); this._camSndGesture(); };
     ["pointerdown", "touchend", "click", "keydown"].forEach((ev) => window.addEventListener(ev, this._auf, { passive: true, capture: true }));
-    this._iv6 = setInterval(() => { this._ambTick(); this._keepAwake(); this._ntfTick(); this._camSndTick(); this._h3dBarTick(); this._fxSync(); this._h3dBackTick(); this._kxTick(); }, 1000);
+    this._iv6 = setInterval(() => { this._ambTick(); this._keepAwake(); this._ntfTick(); if (!this._tileBlk) this._tileSndApply(); this._camSndTick(); this._h3dBarTick(); this._fxSync(); this._h3dBackTick(); this._kxTick(); }, 1000);
     this._iv = setInterval(() => { const r = this.shadowRoot; this._tickClock(); const m = r.querySelector(".tm"); if (m) m.textContent = this._time(); }, 1000);
   }
   disconnectedCallback() { this._g2Stop(); this._cvStop(); this._hOff(); clearInterval(this._iv4); clearInterval(this._iv); clearInterval(this._iv2); clearInterval(this._iv3); clearInterval(this._iv5); clearInterval(this._iv6); clearInterval(this._nsi); this._wakeOff(); if (this._amb) this._ambHide(); if (this._actf) ["pointerdown", "pointermove", "keydown", "wheel", "touchstart"].forEach((ev) => window.removeEventListener(ev, this._actf, true)); if (this._visf) document.removeEventListener("visibilitychange", this._visf); if (this._auf) ["pointerdown", "touchend", "click", "keydown"].forEach((ev) => window.removeEventListener(ev, this._auf, { capture: true })); window.removeEventListener("keydown", this._kd); if (this._ro) { this._ro.disconnect(); this._ro = null; } Object.values(this._tsub || {}).forEach((p) => p.then((u) => u()).catch(() => {})); this._tsub = {}; this._conn = null; }
@@ -1659,6 +1679,7 @@ class QuintDashboard extends HTMLElement {
     else if (a === "g2mic") { this._g2Mute(); return; }
     else if (a === "g2snd") { this._g2Snd(); return; }
     else if (a === "camsnd") { this._camSndToggle(); return; }
+    else if (a === "tilesnd") { this._tileSndToggle(); return; }
     else if (a === "g2tab") { const ic = this._ics().find((x) => x.id === v); if (ic && this._icG2Mode(ic) === "go2rtc") window.open(this._g2Url(ic), "_blank", "noopener"); return; }
     else if (a === "icadd") { this._icDraft = { id: "ic" + Date.now().toString(36) }; this._icIdx = -1; this._icOpen = true; }
     else if (a === "icedit") { const x = this._ics()[+v]; if (!x) return; this._icDraft = JSON.parse(JSON.stringify(x)); this._icIdx = +v; this._icOpen = true; }
@@ -4163,7 +4184,9 @@ class QuintDashboard extends HTMLElement {
   _icCard(ic, big, full) {
     const H = this._h.states, E = (t) => this._esc(t), cam = ic.camera && H[ic.camera], ring = this._ringing(ic), door = this._arm === "door:" + ic.id, dr = this._icDoor(ic);
     const pic = cam && cam.attributes.entity_picture && !["unavailable", "unknown"].includes(cam.state) ? this._h.hassUrl(cam.attributes.entity_picture) : "", snap = pic ? "" : this._icSnap(ic);
-    const view = pic ? `<div class="cvw" data-cam="${ic.camera}"><img class="cam" data-src="${pic}" src="${pic}"><span class="cn">${E(this._nm(ic.camera))}</span><span class="live">${ring ? "Ringing" : "Live"}</span><span class="xp">⤢</span></div>`
+    const tLive = !!pic && this._tileSndPref() && this._haOn() && !this._camFb && !(this._haBad || new Set()).has(ic.camera), tOn = tLive && !this._tileBlk;
+    const tBtn = pic && this._haOn() ? `<button class="tsnd ${tOn ? "on" : ""}" data-s="tilesnd|1" title="${tOn ? "Sound on. Tap to mute" : "Tap to hear the camera"}" aria-label="${tOn ? "Mute" : "Turn sound on"}">${tOn ? VOL_I : VMUTE_I}</button>` : "";
+    const view = pic ? `<div class="cvw" data-cam="${ic.camera}">${tLive ? this._haHost(ic.camera, false, pic) : `<img class="cam" data-src="${pic}" src="${pic}">`}<span class="cn">${E(this._nm(ic.camera))}</span><span class="live">${ring ? "Ringing" : "Live"}</span><span class="xp">⤢</span>${tBtn}</div>`
       : snap ? `<div class="cvw" style="cursor:default"><img class="cam" src="${snap}"><span class="cn">${E(this._nm(ic.image))}</span><span class="live">${ring ? "Ringing" : "Snapshot"}</span></div>` : `<div class="cvw" style="cursor:default;font-size:44px">${PHONE_I}</div>`;
     const b = (kind, ico, t, cls) => `<button class="icb ${cls || ""}" data-ic="${kind}|${E(ic.id)}">${ico}<span>${t}</span></button>`;
     const btns = [ring && ic.camera && b("answer", VIDEO_I, this._icLbl(ic, "answer", "Answer"), "ans"), !ic.noVideo && b("video", VIDEO_I, this._icLbl(ic, "video", "Video call")), !ic.noAudio && b("audio", PHONE_I, this._icLbl(ic, "audio", "Audio call")), !ic.noTalk && b("talk", MIC_I, this._icLbl(ic, "talk", "Talk")), !ic.noSpeak && b("speak", MIC_I, this._icLbl(ic, "speak", "Speak")), !ic.noDoor && this._icDoorCtl(ic, dr, door)].filter(Boolean);
