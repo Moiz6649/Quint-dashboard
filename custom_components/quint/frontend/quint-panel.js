@@ -108,7 +108,7 @@ const SEC_BS = ["door", "window", "opening", "garage_door", "lock", "occupancy",
 const OFF = ["off", "unavailable", "unknown", "standby", "closed", "locked", "idle"];
 const KEY = "quint_cfg";
 const KD_MAX = 1000;   /* KNX devices that can be saved (the server keeps the same number) */
-const VER = "1.96.0";
+const VER = "1.97.0";
 const HOLD_MS = 1000;
 // z = how much a tile and its contents are scaled, m = how wide its column is (small sizes keep a little more room so the text still fits)
 const BELL_I = ic('<path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/>');
@@ -648,7 +648,7 @@ nav button.t.act .si{color:var(--c,#12151c);animation:pop .55s cubic-bezier(.3,1
 .nli>i{width:8px;height:8px;border-radius:50%;background:var(--ac);margin-top:6px;flex:none}.nli.crit>i{background:var(--bad)}
 .nlt{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}.nlt b{font-size:14px}.nlt span{font-size:13px;color:#c3cbdb}.nlt small{font-size:11px;color:var(--mu)}
 .hav{position:relative;overflow:hidden;pointer-events:none}.hav>*{display:block;width:100%;height:100%}.camv .hav{width:100%;height:100%;border-radius:12px}.wallh{position:absolute;inset:0}
-.camv .vb{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:0 20px}
+.camv .vb{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:0 20px;position:relative}.camv video.cvv{max-width:100%;max-height:100%;width:100%;height:100%;object-fit:contain;border-radius:12px;background:#000}.camv .cvst{position:absolute;left:20px;right:20px;bottom:10px;text-align:center;font-size:12px;color:#cdd6e6;pointer-events:none;text-shadow:0 1px 3px #000}
 .camv img{max-width:100%;max-height:100%;width:100%;height:100%;object-fit:contain;border-radius:12px;background:#000}
 .camv .vf{display:flex;gap:8px;padding:14px 20px calc(16px + env(safe-area-inset-bottom));overflow-x:auto;justify-content:center;scrollbar-width:none}
 .cc2{flex:none;padding:10px 16px;border-radius:9px;border:1px solid rgba(255,255,255,.25);background:none;font-size:13px;font-weight:500}.cc2.on{background:#f1efec;color:#12151c;border-color:#f1efec}
@@ -1272,8 +1272,50 @@ class QuintDashboard extends HTMLElement {
     }
   }
   /* sound of the big camera: the picture card of Home Assistant starts muted, so Quint turns the sound on (and keeps it on) and offers a Sound button, because phones only allow sound after a tap */
+  /* the big camera through the WebRTC of Home Assistant (chosen per intercom): low delay and sound. If Home Assistant cannot do it for this camera, the normal camera stream is shown instead */
+  _cvOn(ic, id) { return !!(ic && ic.view === "webrtc" && ic.camera === id && typeof RTCPeerConnection === "function" && !(this._cvBad || new Set()).has(id)); }
+  _cvStop() {
+    this._cvtok = (this._cvtok || 0) + 1;
+    try { if (this._cvpc) { this._cvpc.ontrack = null; this._cvpc.onconnectionstatechange = null; this._cvpc.close(); } } catch (e) {}
+    try { if (this._cvun) this._cvun(); } catch (e) {}
+    try { const v = this.shadowRoot && this.shadowRoot.querySelector("video[data-cvv]"); if (v) v.srcObject = null; } catch (e) {}
+    this._cvpc = null; this._cvun = null; this._cvstream = null; this._cvKey = null; this._cvSt = "";
+  }
+  _cvSet(t) { this._cvSt = t; const e = this.shadowRoot && this.shadowRoot.querySelector(".cvst"); if (e) e.textContent = t; }
+  _cvBind() {
+    const v = this.shadowRoot && this.shadowRoot.querySelector("video[data-cvv]");
+    if (!v || !this._cvstream || v.srcObject === this._cvstream) return;
+    v.srcObject = this._cvstream; v.volume = 1; v.muted = !this._camSndPref();
+    try { const pr = v.play(); if (pr && pr.catch) pr.catch(() => { v.muted = true; try { v.play().catch(() => {}); } catch (e) {} if (!this._camBlk) { this._camBlk = true; this._last = null; this._draw(true); } }); } catch (e) {}
+  }
+  async _cvStart(id) {
+    const tok = (this._cvtok = (this._cvtok || 0) + 1), live = () => tok === this._cvtok && this._cam === id;
+    const fail = (m) => { if (!live()) return; (this._cvBad = this._cvBad || new Set()).add(id); this._cvStop(); this._toast("Home Assistant WebRTC is not available for this camera" + (m ? ": " + m : "") + ". Showing the camera stream."); this._last = null; this._draw(true); };
+    this._cvSet("Connecting…");
+    try {
+      let cfg = {};
+      try { const r0 = await this._h.callWS({ type: "camera/webrtc/get_client_config", entity_id: id }); if (r0 && r0.configuration) cfg = r0.configuration; } catch (e) {}
+      if (!live()) return;
+      const pc = new RTCPeerConnection(cfg); this._cvpc = pc;
+      pc.addTransceiver("video", { direction: "recvonly" }); pc.addTransceiver("audio", { direction: "recvonly" });
+      pc.ontrack = (ev) => { if (!live()) return; this._cvstream = ev.streams && ev.streams[0] ? ev.streams[0] : new MediaStream([ev.track]); this._cvBind(); };
+      pc.onconnectionstatechange = () => { if (!live()) return; if (pc.connectionState === "connected") this._cvSet(""); else if (pc.connectionState === "failed") fail("no connection"); };
+      await pc.setLocalDescription(await pc.createOffer());
+      await new Promise((ok) => { if (pc.iceGatheringState === "complete") return ok(); const t = setTimeout(ok, 1500); pc.addEventListener("icegatheringstatechange", () => { if (pc.iceGatheringState === "complete") { clearTimeout(t); ok(); } }); });
+      if (!live()) return;
+      const c = this._h && this._h.connection; if (!c || !c.subscribeMessage) return fail("");
+      const un = await c.subscribeMessage((m) => {
+        if (!live() || !m) return;
+        if (m.type === "answer" && m.answer) pc.setRemoteDescription({ type: "answer", sdp: m.answer }).catch((e) => fail(e && e.message));
+        else if (m.type === "candidate" && m.candidate) { try { Promise.resolve(pc.addIceCandidate(m.candidate)).catch(() => {}); } catch (e) {} }
+        else if (m.type === "error") fail(m.message || m.code);
+      }, { type: "camera/webrtc/offer", entity_id: id, offer: pc.localDescription.sdp });
+      if (live()) this._cvun = un; else { try { un(); } catch (e) {} return; }
+      setTimeout(() => { if (live() && !this._cvstream) fail("no picture"); }, 12000);
+    } catch (e) { fail(e && (e.message || e.code)); }
+  }
   _camSndPref() { try { return localStorage.getItem("quint_camsnd") !== "0"; } catch (e) { return true; } }
-  _camVideo() { const h = this.shadowRoot && this.shadowRoot.querySelector(".camv .hav[data-ha]"); return h ? this._deep(h, "video") : null; }
+  _camVideo() { const w = this.shadowRoot && this.shadowRoot.querySelector(".camv video[data-cvv]"); if (w) return w; const h = this.shadowRoot && this.shadowRoot.querySelector(".camv .hav[data-ha]"); return h ? this._deep(h, "video") : null; }
   _camSndApply() {
     const v = this._camVideo(); if (!v) return;
     if (!this._camSndPref()) { if (!v.muted) v.muted = true; return; }
@@ -1389,7 +1431,7 @@ class QuintDashboard extends HTMLElement {
     this._iv6 = setInterval(() => { this._ambTick(); this._keepAwake(); this._ntfTick(); this._camSndTick(); this._h3dBarTick(); this._fxSync(); this._h3dBackTick(); this._kxTick(); }, 1000);
     this._iv = setInterval(() => { const r = this.shadowRoot; this._tickClock(); const m = r.querySelector(".tm"); if (m) m.textContent = this._time(); }, 1000);
   }
-  disconnectedCallback() { this._g2Stop(); this._hOff(); clearInterval(this._iv4); clearInterval(this._iv); clearInterval(this._iv2); clearInterval(this._iv3); clearInterval(this._iv5); clearInterval(this._iv6); clearInterval(this._nsi); this._wakeOff(); if (this._amb) this._ambHide(); if (this._actf) ["pointerdown", "pointermove", "keydown", "wheel", "touchstart"].forEach((ev) => window.removeEventListener(ev, this._actf, true)); if (this._visf) document.removeEventListener("visibilitychange", this._visf); if (this._auf) ["pointerdown", "touchend", "click", "keydown"].forEach((ev) => window.removeEventListener(ev, this._auf, { capture: true })); window.removeEventListener("keydown", this._kd); if (this._ro) { this._ro.disconnect(); this._ro = null; } Object.values(this._tsub || {}).forEach((p) => p.then((u) => u()).catch(() => {})); this._tsub = {}; this._conn = null; }
+  disconnectedCallback() { this._g2Stop(); this._cvStop(); this._hOff(); clearInterval(this._iv4); clearInterval(this._iv); clearInterval(this._iv2); clearInterval(this._iv3); clearInterval(this._iv5); clearInterval(this._iv6); clearInterval(this._nsi); this._wakeOff(); if (this._amb) this._ambHide(); if (this._actf) ["pointerdown", "pointermove", "keydown", "wheel", "touchstart"].forEach((ev) => window.removeEventListener(ev, this._actf, true)); if (this._visf) document.removeEventListener("visibilitychange", this._visf); if (this._auf) ["pointerdown", "touchend", "click", "keydown"].forEach((ev) => window.removeEventListener(ev, this._auf, { capture: true })); window.removeEventListener("keydown", this._kd); if (this._ro) { this._ro.disconnect(); this._ro = null; } Object.values(this._tsub || {}).forEach((p) => p.then((u) => u()).catch(() => {})); this._tsub = {}; this._conn = null; }
   set panel(p) { this._title = (p && p.config && p.config.title) || "Quint"; this._neon = (p && p.config && p.config.neon) || this._neon || null; }
   set narrow(n) { if (n === this._narrow) return; this._narrow = n; this._draw(true); }
   set route(r) {}
@@ -4218,6 +4260,7 @@ class QuintDashboard extends HTMLElement {
         return sec("Settings of " + E(this._icName(ic)), "",
           row("Name", "", txt("name", "Intercom")) +
           row("Camera", "the video of your door station", `<select data-icf="camera"><option value="">(none)</option>${cams.map((i) => `<option value="${E(i)}" ${ic.camera === i ? "selected" : ""}>${E(this._nm(i))}</option>`).join("")}</select>`) +
+          row("Camera picture", "how the big camera is shown. Home Assistant WebRTC has the lowest delay and plays the sound of the camera. If it does not work for this camera, the normal camera stream is shown instead", `<select data-icf="view"><option value="" ${ic.view !== "webrtc" ? "selected" : ""}>Camera stream (standard)</option><option value="webrtc" ${ic.view === "webrtc" ? "selected" : ""}>Home Assistant WebRTC</option></select>`) +
           row("Door snapshot", "UniFi Access readers have no live video: choose the image entity of the door, for example image.front_door_thumbnail. It is shown when no camera is chosen", txt("image", "image.front_door_thumbnail")) +
           row("Doorbell sensor", "optional: a binary_sensor or event that rings", txt("bell", "binary_sensor.doorbell")) +
           row("Door status", "optional: the door contact, lock or cover, so the tile shows Door open or Door closed. Left empty, a lock, cover or contact sensor chosen as the open-door action is used", txt("state", "binary_sensor.front_door")) +
@@ -5110,19 +5153,21 @@ class QuintDashboard extends HTMLElement {
   }
   _camView() {
     const id = this._cam, s = id && this._h.states[id];
-    if (!s || !s.attributes.entity_picture) return "";
+    if (!s || !s.attributes.entity_picture) { if (this._cvKey) this._cvStop(); this._cvBad = null; return ""; }
     const E = (t) => this._esc(t), cams = this._camList();
     const snap = this._h.hassUrl(s.attributes.entity_picture), stream = snap.replace("/camera_proxy/", "/camera_proxy_stream/");
     if (this._camId !== id) { this._camId = id; this._camSince = Date.now(); }
     const ic = this._icList().find((x) => x.camera === id) || {}, armed = this._arm === "door:" + ic.id;
+    const rtc = this._cvOn(ic, id);
+    if (rtc && this._cvKey !== id) { if (this._cvKey) this._cvStop(); this._cvKey = id; setTimeout(() => { if (this._cvKey === id) this._cvStart(id); }, 0); } else if (!rtc && this._cvKey) this._cvStop();
     const spk = !ic.noSpeak, dr = this._icDoor(ic);
     const vb = [!ic.noAudio && ic.audio && ic.audio.a && `<button class="icb" data-ic="audio|${E(ic.id || "")}">${PHONE_I}<span>${this._icLbl(ic, "audio", "Audio call")}</span></button>`, !ic.noTalk && `<button class="icb" data-ic="talk|${E(ic.id || "")}">${MIC_I}<span>${this._icLbl(ic, "talk", "Talk")}</span></button>`, spk && `<button class="icb ${this._icSay === ic.id ? "armed" : ""}" data-ic="speak|${E(ic.id || "")}">${MIC_I}<span>${this._icLbl(ic, "speak", "Speak")}</span></button>`, !ic.noDoor && this._icDoorCtl(ic, dr, armed)].filter(Boolean);
     const say = ic.id && spk && this._icSay === ic.id ? `<div class="vsay" data-cam="keep">${this._icPhrases(ic).map((t, i) => `<button class="icb" data-ic="say|${E(ic.id)}|${i}">${E(t)}</button>`).join("")}${this._icSayBox(ic)}</div>` : "";
     const ictl = ic.id && vb.length ? `${say}<div class="vic">${vb.join("")}${dr ? `<span class="dst ${dr.open ? "open" : "closed"}" style="align-self:center">Door ${dr.word.toLowerCase()}</span>` : ""}</div>` : "";
     const haLive = this._haOn() && !this._camFb && !(this._haBad || new Set()).has(id), sOn = this._camSndPref() && !this._camBlk;
-    const snd = haLive ? `<button class="ib" data-s="camsnd|1" title="${sOn ? "Sound on" : "Turn sound on"}" aria-label="${sOn ? "Sound on" : "Turn sound on"}">${sOn ? VOL_I : VMUTE_I}</button>` : "";
+    const snd = haLive || rtc ? `<button class="ib" data-s="camsnd|1" title="${sOn ? "Sound on" : "Turn sound on"}" aria-label="${sOn ? "Sound on" : "Turn sound on"}">${sOn ? VOL_I : VMUTE_I}</button>` : "";
     const arrows = cams.length > 1 ? `<button class="ib" data-cam="prev">‹</button><button class="ib" data-cam="next">›</button>` : "";
-    return `<div class="camv" data-cam="bg"><div class="vh"><span class="live">Live</span><span class="vt">${E(this._nm(id))}</span><span class="grow"></span>${snd}${arrows}<button class="ib" data-cam="close">✕</button></div><div class="vb">${this._haOn() && !this._camFb && !(this._haBad || new Set()).has(id) ? this._haHost(id, false, snap) : ""}${this._haOn() && !this._camFb && !(this._haBad || new Set()).has(id) ? "" : `<img class="camx" data-cam="keep" data-src="${stream}" data-snap="${snap}" style="background:#000 url('${E(snap)}') center/contain no-repeat" src="${this._camFb ? snap : stream}">`}</div>${ictl}<div class="vf">${cams.map((i) => `<button class="cc2 ${i === id ? "on" : ""}" data-id="cc:${i}" data-cam="${i}">${E(this._nm(i))}</button>`).join("")}</div></div>`;
+    return `<div class="camv" data-cam="bg"><div class="vh"><span class="live">Live</span><span class="vt">${E(this._nm(id))}</span><span class="grow"></span>${snd}${arrows}<button class="ib" data-cam="close">✕</button></div><div class="vb">${rtc ? `<video class="cvv" data-cvv="1" data-id="cvv:${E(id)}" data-hl="1" data-cam="keep" autoplay playsinline style="background:#000 url('${E(snap)}') center/contain no-repeat"></video><div class="cvst">${E(this._cvSt || "")}</div>` : ""}${!rtc && this._haOn() && !this._camFb && !(this._haBad || new Set()).has(id) ? this._haHost(id, false, snap) : ""}${rtc || (this._haOn() && !this._camFb && !(this._haBad || new Set()).has(id)) ? "" : `<img class="camx" data-cam="keep" data-src="${stream}" data-snap="${snap}" style="background:#000 url('${E(snap)}') center/contain no-repeat" src="${this._camFb ? snap : stream}">`}</div>${ictl}<div class="vf">${cams.map((i) => `<button class="cc2 ${i === id ? "on" : ""}" data-id="cc:${i}" data-cam="${i}">${E(this._nm(i))}</button>`).join("")}</div></div>`;
   }
   _roomsPage() {
     const s = this._v.svc;
