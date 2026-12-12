@@ -108,7 +108,7 @@ const SEC_BS = ["door", "window", "opening", "garage_door", "lock", "occupancy",
 const OFF = ["off", "unavailable", "unknown", "standby", "closed", "locked", "idle"];
 const KEY = "quint_cfg";
 const KD_MAX = 1000;   /* KNX devices that can be saved (the server keeps the same number) */
-const VER = "1.92.0";
+const VER = "1.92.1";
 const HOLD_MS = 1000;
 // z = how much a tile and its contents are scaled, m = how wide its column is (small sizes keep a little more room so the text still fits)
 const BELL_I = ic('<path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/>');
@@ -1571,6 +1571,7 @@ class QuintDashboard extends HTMLElement {
       delete c.icNoAuto; this._icOpen = false; this._icDraft = null; this._save(true); this._toast("Saved " + d.name);
     }
     else if (a === "icdel") { const l = this._ics(), i = +v; if (!l[i]) return; c.icNoAuto = true; l.splice(i, 1); this._icOpen = false; this._icDraft = null; this._save(true); }
+    else if (a === "icfull") { const ic = this._icCur(); if (ic) { ic.small = this._icFull(ic); delete ic.full; } this._last = null; }
     else if (a === "icmv") { const [i, d] = v.split("|").map(Number); this._swap(this._ics(), i, d); this._save(true); }
     else if (a === "ichome") { const x = this._ics()[+v]; if (x) { x.noHome = !x.noHome; this._save(true); } }
     else if (a === "wall") {
@@ -4085,7 +4086,7 @@ class QuintDashboard extends HTMLElement {
           row("Flip the door status", "turn this on when the tile says open while the door is closed (some contact sensors work the other way round)", tg(!!ic.inv, 'data-s="icflag|inv"')) +
           row("Open video on ring", "show the big camera by itself when the bell rings", tg(!!ic.auto, 'data-s="icflag|auto"')) +
           row("Show on the Home page", "off: it only appears on the Intercom page", tg(!ic.noHome, 'data-s="icflag|noHome"')) +
-          row("Full intercom on the Home page", "show this intercom as its own big tile on Home (picture and all buttons) instead of the small tile that opens the Intercom page", tg(!!ic.full, 'data-s="icflag|full"'))) +
+          row("Full intercom on the Home page", "on: this intercom is its own big tile on Home with the picture and all buttons. Off: a small tile that only opens the Intercom page", tg(this._icFull(ic), 'data-s="icfull|1"'))) +
         sec("Buttons", "choose which buttons are shown on the tile, page and big camera",
           row("Video call", "opens the big camera", tg(!ic.noVideo, 'data-s="icflag|noVideo"')) +
           row("Audio call", "", tg(!ic.noAudio, 'data-s="icflag|noAudio"')) +
@@ -4097,7 +4098,7 @@ class QuintDashboard extends HTMLElement {
         sec("Setup (two-way talk)", "talk to the visitor with your own voice through the Doorbell Live integration and its card. It is installed in Home Assistant, not in Quint; Quint shows its card inside the intercom",
           `<div class="lbl" style="padding:6px 4px 10px"><b>1.</b> HACS → three dots → <b>Custom repositories</b>. Add <code>xmikedanielsx/unifi-doorbell-live</code> as <b>Integration</b> and <code>xmikedanielsx/unifi-doorbell-live-card</code> as <b>Dashboard</b> (Plugin). Download both.<br><b>2.</b> Settings → Dashboards → ⋮ → <b>Resources</b>: add <code>/hacsfiles/unifi-doorbell-live-card/doorbell-live-card.js</code> as a <b>JavaScript module</b> (HACS usually adds it itself).<br><b>3.</b> Add <code>doorbell_live:</code> to <code>configuration.yaml</code> and <b>restart</b> Home Assistant.<br><b>4.</b> Settings → Devices &amp; services → <b>Doorbell Live</b>: choose <b>Simple mode</b>, tap <b>Discover doorbells</b> and pick your doorbell (for example the G6 Pro Entry).<br><b>5.</b> Turn on two-way audio by setting <code>talkback_enabled: true</code> as described by the integration.<br><b>6.</b> Add the card to a dashboard, or import <code>dashboards/doorbell.yaml</code> from the integration (its path is <code>doorbell-main</code>). Copy the card’s settings into the box below.<br><b>7.</b> Test in the <b>Home Assistant Companion app</b>: allow the microphone and hold the talk button while you speak.</div>` +
           row("Talk card", "paste the settings of the card as lines like <code>type: custom:doorbell-live-card</code> and the other lines it needs, copied from the card in step 6. For settings with several levels use JSON (starting with {). Empty = no talk card", `<textarea data-icf="talk" rows="6" spellcheck="false" placeholder="type: custom:doorbell-live-card&#10;entity: …" style="width:100%;font-family:monospace;font-size:12px">${E(ic.talk || "")}</textarea>`) +
-          (ic.talk ? `<div class="lbl" style="padding:2px 4px 6px;${this._icTalkOn(ic) ? "" : "color:var(--bad)"}">${this._icTalkOn(ic) ? "The talk card is shown " + (ic.full ? "on the Home tile, " : "") + "on the Intercom page and in the big camera." + (window.customElements && customElements.get(String(this._icTalkCfg(ic).type).replace(/^custom:/, "")) ? " Its file is loaded." : " Its file is not loaded yet; Quint tries /hacsfiles/unifi-doorbell-live-card/ when it is first needed.") : "These lines are not understood: the first line must be type: custom:… (or use JSON)."}</div>` : "")) +
+          (ic.talk ? `<div class="lbl" style="padding:2px 4px 6px;${this._icTalkOn(ic) ? "" : "color:var(--bad)"}">${this._icTalkOn(ic) ? "The talk card is shown " + (this._icFull(ic) ? "on the Home tile, " : "") + "on the Intercom page and in the big camera." + (window.customElements && customElements.get(String(this._icTalkCfg(ic).type).replace(/^custom:/, "")) ? " Its file is loaded." : " Its file is not loaded yet; Quint tries /hacsfiles/unifi-doorbell-live-card/ when it is first needed.") : "These lines are not understood: the first line must be type: custom:… (or use JSON)."}</div>` : "")) +
         sec("Unlock door", "needs two taps to confirm. Use an entity (lock, switch, button, script…) or a service", act("door", "")) +
         sec("Lock the door again", "used when the door button is tapped while the door stands unlocked. Left empty, a lock entity used above is locked; a cover is closed", act("lock", "")) +
         sec("Speak to the visitor", "quick replies are spoken through the speaker of the intercom with a text-to-speech voice",
@@ -4122,6 +4123,8 @@ class QuintDashboard extends HTMLElement {
     if (!this._icOpen || !this._icDraft) return "";
     return `<div class="ov" data-icov="bg"><div class="dlg kdlg icdlg"><div class="shd"><span>${this._icIdx >= 0 ? "Edit intercom" : "Add an intercom"}</span><small>press Save when you are done</small></div>${this._icForm(this._icDraft)}<div class="btns" style="justify-content:flex-end;margin-top:12px">${this._icIdx >= 0 ? `<button data-s="icdel|${this._icIdx}">Delete</button>` : ""}<button data-s="icclose|1">Cancel</button><button class="pri" data-s="icsave|1">Save</button></div></div></div>`;
   }
+  /* on the Home page an intercom is a full tile (picture and buttons) unless it is set to the small tile that only opens the Intercom page */
+  _icFull(ic) { return !!ic && !ic.small && ic.full !== false; }
   _icHome() { return this._icList().filter((x) => !x.noHome); }
   /* the two-way talk card (Doorbell Live): its settings are copied from the card's own page as simple "key: value" lines or JSON, and Quint shows the card itself */
   _icTalkCfg(ic) {
@@ -4385,7 +4388,7 @@ class QuintDashboard extends HTMLElement {
     const k = key.slice(2), E = (t) => this._esc(t);
     if (k === "camwall" || k === "house") return [];
     if (k === "intercom") return this._icHome().map((ic) => {
-      if (ic.full) return this._icCard(ic, false, true);
+      if (this._icFull(ic)) return this._icCard(ic, false, true);
       const ring = this._ringing(ic), dr = this._icDoor(ic);
       return this._mxCell(key, { id: "ic:" + ic.id, n: this._icName(ic), v: ring ? "Ringing" : dr ? dr.word : "Ready", l: ring ? "someone is at the door" : "door station", on: ring || !!(dr && !dr.open && dr.lockish), cls: ring ? "ringing" : dr && dr.open ? "warn" : "" });
     });
@@ -4484,7 +4487,7 @@ class QuintDashboard extends HTMLElement {
   _dbCells(key) {
     const k = key.slice(2), H = this._h.states, E = (t) => this._esc(t);
     if (k === "camwall" || k === "house") return [];
-    if (k === "intercom") return this._icHome().map((ic) => { if (ic.full) return this._icCard(ic, false, true); const ring = this._ringing(ic), dr = this._icDoor(ic); return `<div class="bc dbt d1 ${ring ? "on ringing" : ""}" data-id="db:ic:${E(ic.id)}" ${this._tileGo(k)} style="--c:${SV.intercom.c}"><div class="dbh"><i class="dbi">${SV.intercom.i}</i><span class="dbn"><b>${E(this._icName(ic))}</b><small>${ring ? "Ringing" : dr ? E(dr.word) : "Ready"}</small></span></div></div>`; });
+    if (k === "intercom") return this._icHome().map((ic) => { if (this._icFull(ic)) return this._icCard(ic, false, true); const ring = this._ringing(ic), dr = this._icDoor(ic); return `<div class="bc dbt d1 ${ring ? "on ringing" : ""}" data-id="db:ic:${E(ic.id)}" ${this._tileGo(k)} style="--c:${SV.intercom.c}"><div class="dbh"><i class="dbi">${SV.intercom.i}</i><span class="dbn"><b>${E(this._icName(ic))}</b><small>${ring ? "Ringing" : dr ? E(dr.word) : "Ready"}</small></span></div></div>`; });
     if (k === "kdev") return this._kdHomeTiles("kdev");
     if (k === "groups") return this._grpTiles(false);
     if (k === "devices") return this._devTiles(true);
@@ -5993,7 +5996,7 @@ class QuintDashboard extends HTMLElement {
       const L = this._ics(), yes = (x, t) => (x ? t : "");
       body = sec("Intercoms", "every intercom has its own page (Intercom in the menu) and can also be a tile on the Home page. Press Add, set it up in the popup, then Save. Press an intercom to change it",
         `<div class="btns" style="margin:2px 0 12px"><button data-s="icadd|1">＋ Add intercom</button></div>` +
-        (L.length ? L.map((x, i) => row(E(this._icName(x)), E([x.camera ? "live camera" : x.image ? "door snapshot" : "", yes(x.door && x.door.a, "unlock"), yes(x.audio && x.audio.a, "audio call"), yes(this._icTalkOn(x), "two-way talk"), yes(x.full && !x.noHome, "full tile on Home")].filter(Boolean).join(" · ") || "not set up yet"),
+        (L.length ? L.map((x, i) => row(E(this._icName(x)), E([x.camera ? "live camera" : x.image ? "door snapshot" : "", yes(x.door && x.door.a, "unlock"), yes(x.audio && x.audio.a, "audio call"), yes(this._icTalkOn(x), "two-way talk"), yes(this._icFull(x) && !x.noHome, "full tile on Home")].filter(Boolean).join(" · ") || "not set up yet"),
           `<div class="btns" style="margin:0;justify-content:flex-end;align-items:center"><span class="ss" style="margin-right:2px">Home</span>${tg(!x.noHome, `data-s="ichome|${i}"`)}<button data-s="icmv|${i}|-1" ${i ? "" : "disabled"} title="Move up">▲</button><button data-s="icmv|${i}|1" ${i < L.length - 1 ? "" : "disabled"} title="Move down">▼</button><button data-s="icedit|${i}">Edit</button><button data-s="icdel|${i}">Delete</button></div>`)).join("") : '<div class="lbl" style="padding:6px 4px 12px">No intercom yet. Press Add intercom.</div>')) +
         `<div class="lbl" style="margin:0 4px 14px">The switch “Home” shows or hides the intercom on the Home page. It always stays on the Intercom page. In the popup you can also make it a big tile on the Home page with the picture and all buttons.</div>`;
     } else if (tab === "updates") {
