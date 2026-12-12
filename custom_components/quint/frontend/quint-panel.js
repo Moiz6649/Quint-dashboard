@@ -107,7 +107,7 @@ const SEC_BS = ["door", "window", "opening", "garage_door", "lock", "occupancy",
 const OFF = ["off", "unavailable", "unknown", "standby", "closed", "locked", "idle"];
 const KEY = "quint_cfg";
 const KD_MAX = 1000;   /* KNX devices that can be saved (the server keeps the same number) */
-const VER = "1.95.1";
+const VER = "1.95.2";
 const HOLD_MS = 1000;
 // z = how much a tile and its contents are scaled, m = how wide its column is (small sizes keep a little more room so the text still fits)
 const BELL_I = ic('<path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/>');
@@ -4012,7 +4012,7 @@ class QuintDashboard extends HTMLElement {
   }
   _icSayBox(ic) {
     const E = (t) => this._esc(t);
-    return `<div class="icsb"><input type="text" data-icsayin="${E(ic.id)}" maxlength="200" placeholder="Type a message for the door station speaker"><button class="pri" data-ic="saytxt|${E(ic.id)}">Send</button></div>`;
+    return `<div class="icsb" data-cam="keep"><input type="text" data-icsayin="${E(ic.id)}" maxlength="200" placeholder="Type a message for the door station speaker"><button class="pri" data-ic="saytxt|${E(ic.id)}">Send</button></div>`;
   }
   _icAct(v) {
     const [kind, id, x] = v.split("|"), ic = this._ics().find((x) => x.id === id) || this._icList()[0] || {};
@@ -5067,7 +5067,7 @@ class QuintDashboard extends HTMLElement {
     const ic = this._icList().find((x) => x.camera === id) || {}, armed = this._arm === "door:" + ic.id;
     const spk = !ic.noSpeak, dr = this._icDoor(ic);
     const vb = [!ic.noAudio && ic.audio && ic.audio.a && `<button class="icb" data-ic="audio|${E(ic.id || "")}">${PHONE_I}<span>${this._icLbl(ic, "audio", "Audio call")}</span></button>`, !ic.noTalk && `<button class="icb" data-ic="talk|${E(ic.id || "")}">${MIC_I}<span>${this._icLbl(ic, "talk", "Talk")}</span></button>`, spk && `<button class="icb ${this._icSay === ic.id ? "armed" : ""}" data-ic="speak|${E(ic.id || "")}">${MIC_I}<span>${this._icLbl(ic, "speak", "Speak")}</span></button>`, !ic.noDoor && this._icDoorCtl(ic, dr, armed)].filter(Boolean);
-    const say = ic.id && spk && this._icSay === ic.id ? `<div class="vsay">${this._icPhrases(ic).map((t, i) => `<button class="icb" data-ic="say|${E(ic.id)}|${i}">${E(t)}</button>`).join("")}${this._icSayBox(ic)}</div>` : "";
+    const say = ic.id && spk && this._icSay === ic.id ? `<div class="vsay" data-cam="keep">${this._icPhrases(ic).map((t, i) => `<button class="icb" data-ic="say|${E(ic.id)}|${i}">${E(t)}</button>`).join("")}${this._icSayBox(ic)}</div>` : "";
     const ictl = ic.id && vb.length ? `${say}<div class="vic">${vb.join("")}${dr ? `<span class="dst ${dr.open ? "open" : "closed"}" style="align-self:center">Door ${dr.word.toLowerCase()}</span>` : ""}</div>` : "";
     const arrows = cams.length > 1 ? `<button class="ib" data-cam="prev">‹</button><button class="ib" data-cam="next">›</button>` : "";
     return `<div class="camv" data-cam="bg"><div class="vh"><span class="live">Live</span><span class="vt">${E(this._nm(id))}</span><span class="grow"></span>${arrows}<button class="ib" data-cam="close">✕</button></div><div class="vb">${this._haOn() && !this._camFb && !(this._haBad || new Set()).has(id) ? this._haHost(id, false, snap) : ""}${this._haOn() && !this._camFb && !(this._haBad || new Set()).has(id) ? "" : `<img class="camx" data-cam="keep" data-src="${stream}" data-snap="${snap}" style="background:#000 url('${E(snap)}') center/contain no-repeat" src="${this._camFb ? snap : stream}">`}</div>${ictl}<div class="vf">${cams.map((i) => `<button class="cc2 ${i === id ? "on" : ""}" data-id="cc:${i}" data-cam="${i}">${E(this._nm(i))}</button>`).join("")}</div></div>`;
