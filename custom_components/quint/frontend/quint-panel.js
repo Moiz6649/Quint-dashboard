@@ -107,7 +107,7 @@ const SEC_BS = ["door", "window", "opening", "garage_door", "lock", "occupancy",
 const OFF = ["off", "unavailable", "unknown", "standby", "closed", "locked", "idle"];
 const KEY = "quint_cfg";
 const KD_MAX = 1000;   /* KNX devices that can be saved (the server keeps the same number) */
-const VER = "1.92.3";
+const VER = "1.92.4";
 const HOLD_MS = 1000;
 // z = how much a tile and its contents are scaled, m = how wide its column is (small sizes keep a little more room so the text still fits)
 const BELL_I = ic('<path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/>');
@@ -4004,7 +4004,9 @@ class QuintDashboard extends HTMLElement {
     if (kind === "answer") { if (ic.video && ic.video.a) this._run(ic.video); if (ic.camera) { this._cam = ic.camera; this._camFb = false; return this._draw(true); } return this._toast("Choose the intercom camera in Settings → Intercom"); }
     if (kind === "lock") return this._icLock(ic);
     if (kind === "g2") { if (!this._icG2Ok(ic)) return this._toast("Set the go2rtc address and stream in Settings → Intercom"); this._g2Open = ic.id; this._cam = null; return this._draw(true); }
-    if (kind === "speak" && !(ic.speaker && ic.tts) && this._icG2Ok(ic)) { this._g2Open = ic.id; this._cam = null; return this._draw(true); }
+    if (kind === "talk") { if (!this._icG2Ok(ic)) return this._toast("Set the go2rtc address and stream name in Settings → Intercom (Two-way talk with go2rtc)"); this._g2Open = ic.id; this._cam = null; return this._draw(true); }
+    if (kind === "speak" && !(ic.speaker && ic.tts)) { if (this._icG2Ok(ic)) { this._g2Open = ic.id; this._cam = null; return this._draw(true); } return this._toast("Set the intercom speaker and voice, or go2rtc, in Settings → Intercom"); }
+    if (kind === "speak" && !ic.camera) { if (this._icG2Ok(ic)) { this._g2Open = ic.id; this._cam = null; return this._draw(true); } return this._toast("Quick replies need the intercom camera: choose it in Settings → Intercom"); }
     if (kind === "speak") { if (ic.camera && !this._cam) { this._cam = ic.camera; this._camFb = false; } this._icSay = this._icSay === ic.id ? null : ic.id; return this._draw(true); }
     if (kind === "say") { this._icSayNow(ic, +x); return; }
     if (kind === "video") {
@@ -4039,8 +4041,7 @@ class QuintDashboard extends HTMLElement {
     const view = pic ? `<div class="cvw" data-cam="${ic.camera}"><img class="cam" data-src="${pic}" src="${pic}"><span class="cn">${E(this._nm(ic.camera))}</span><span class="live">${ring ? "Ringing" : "Live"}</span><span class="xp">⤢</span></div>`
       : snap ? `<div class="cvw" style="cursor:default"><img class="cam" src="${snap}"><span class="cn">${E(this._nm(ic.image))}</span><span class="live">${ring ? "Ringing" : "Snapshot"}</span></div>` : `<div class="cvw" style="cursor:default;font-size:44px">${PHONE_I}</div>`;
     const b = (kind, ico, t, cls) => `<button class="icb ${cls || ""}" data-ic="${kind}|${E(ic.id)}">${ico}<span>${t}</span></button>`;
-    const spk = !ic.noSpeak && ((ic.speaker && ic.tts) || this._icG2Ok(ic));
-    const btns = [ring && ic.camera && b("answer", VIDEO_I, "Answer", "ans"), !ic.noVideo && b("video", VIDEO_I, "Video call"), !ic.noAudio && b("audio", PHONE_I, "Audio call"), spk && b("speak", MIC_I, "Speak"), !ic.noDoor && this._icDoorCtl(ic, dr, door)].filter(Boolean);
+    const btns = [ring && ic.camera && b("answer", VIDEO_I, "Answer", "ans"), !ic.noVideo && b("video", VIDEO_I, "Video call"), !ic.noAudio && b("audio", PHONE_I, "Audio call"), !ic.noTalk && b("talk", MIC_I, "Talk"), !ic.noSpeak && b("speak", MIC_I, "Speak"), !ic.noDoor && this._icDoorCtl(ic, dr, door)].filter(Boolean);
         const fl = full ? ` icg" data-icfull="1" data-icb="${btns.length}" data-fw="2" style="§IC§` : "";
     return `<div class="bc icm ${ring ? "ringing" : ""} ${big ? "bigic" : ""}${fl}" data-id="b:ic:${E(ic.id)}"><div class="bh" ${this._tileGo("intercom")}><span>${E(this._icName(ic))}</span><span class="bs">${ring ? '<b class="rg">Ringing</b>' : dr ? `<b class="dst ${dr.open ? "open" : "closed"}">Door ${dr.word.toLowerCase()}</b>` : "Ready"}</span></div>${view}${btns.length ? `<div class="icr" style="grid-template-columns:repeat(auto-fit,minmax(${btns.length > 4 ? 76 : 96}px,1fr))">${btns.join("")}</div>` : ""}</div>`;
   }
@@ -4081,7 +4082,8 @@ class QuintDashboard extends HTMLElement {
           row("Video call", "opens the big camera", tg(!ic.noVideo, 'data-s="icflag|noVideo"')) +
           row("Audio call", "", tg(!ic.noAudio, 'data-s="icflag|noAudio"')) +
           row("Lock and unlock", "one switch with both halves, Lock and Unlock; the one that is true now is lit", tg(!ic.noDoor, 'data-s="icflag|noDoor"')) +
-          row("Speak", "quick spoken replies through the intercom speaker, and your own voice through go2rtc (set below)", tg(!ic.noSpeak, 'data-s="icflag|noSpeak"'))) +
+          row("Talk", "opens go2rtc: you see, hear and talk to the visitor with your own voice (set up below under Two-way talk with go2rtc)", tg(!ic.noTalk, 'data-s="icflag|noTalk"')) +
+          row("Speak", "quick spoken replies through the intercom speaker (needs the speaker and voice below). Without them it opens go2rtc", tg(!ic.noSpeak, 'data-s="icflag|noSpeak"'))) +
         sec("UniFi Access intercom (Ubiquiti UA-G3)", "one tap fills the camera, snapshot, door lock or unlock button, doorbell, speaker and voice from your Home Assistant entities (UniFi Protect and UniFi Access). Then check each field below", `<div class="btns"><button class="pri" data-s="icunifi|">Set up for a UniFi intercom</button></div><div class="lbl" style="padding:8px 4px 0">When the bell rings the tile shows a green Answer button that opens the picture. There you can Unlock and Lock the door and say a quick reply through the intercom speaker. Talking live with your own voice needs the Two-way talk with go2rtc section below.</div>`) +
         sec("UniFi Access: what you get in Home Assistant", "which camera option fits your door station",
           `<div class="lbl" style="padding:6px 4px 10px"><b>Option 1: UniFi Access integration</b> (built into Home Assistant 2026.4). A reader (G2 or G3 Reader Pro, Intercom, G3 Intercom) gives <b>no live video</b> to Home Assistant, only a snapshot. Create the API token in the <b>UniFi Access app</b> under Settings → General → API Token (not the console Integrations page). Per door you get an Unlock button, the doorbell event (<code>event.…_doorbell</code>, event type <code>ring</code>), a door open/closed sensor and the snapshot <code>image.…_thumbnail</code>.<br>In the fields above: <b>Door snapshot</b> = the image entity, <b>Doorbell sensor</b> = the event entity, <b>Unlock door</b> = the button, <b>Door status</b> = the door sensor.</div><div class="lbl" style="padding:0 4px 10px"><b>Option 2: G6 Entry or G6 Pro Entry</b> added through the <b>UniFi Protect</b> integration is a normal live camera (needs Protect 7.2.105 or newer, an API key and a local user; the stream is RTSPS). Choose it as <b>Camera</b> above and also add UniFi Access for the unlock and doorbell events.</div><div class="lbl" style="padding:0 4px 4px"><b>Option 3: keep your reader</b> and add a UniFi Protect camera next to the door. Choose that camera as <b>Camera</b>; the reader still provides unlock, doorbell and the snapshot.</div>`) +
@@ -4939,8 +4941,8 @@ class QuintDashboard extends HTMLElement {
     const snap = this._h.hassUrl(s.attributes.entity_picture), stream = snap.replace("/camera_proxy/", "/camera_proxy_stream/");
     if (this._camId !== id) { this._camId = id; this._camSince = Date.now(); }
     const ic = this._icList().find((x) => x.camera === id) || {}, armed = this._arm === "door:" + ic.id;
-    const spk = !ic.noSpeak && ((ic.speaker && ic.tts) || this._icG2Ok(ic)), dr = this._icDoor(ic);
-    const vb = [!ic.noAudio && ic.audio && ic.audio.a && `<button class="icb" data-ic="audio|${E(ic.id || "")}">${PHONE_I}<span>Talk</span></button>`, spk && `<button class="icb ${this._icSay === ic.id ? "armed" : ""}" data-ic="speak|${E(ic.id || "")}">${MIC_I}<span>Speak</span></button>`, !ic.noDoor && this._icDoorCtl(ic, dr, armed)].filter(Boolean);
+    const spk = !ic.noSpeak, dr = this._icDoor(ic);
+    const vb = [!ic.noAudio && ic.audio && ic.audio.a && `<button class="icb" data-ic="audio|${E(ic.id || "")}">${PHONE_I}<span>Audio call</span></button>`, !ic.noTalk && `<button class="icb" data-ic="talk|${E(ic.id || "")}">${MIC_I}<span>Talk</span></button>`, spk && `<button class="icb ${this._icSay === ic.id ? "armed" : ""}" data-ic="speak|${E(ic.id || "")}">${MIC_I}<span>Speak</span></button>`, !ic.noDoor && this._icDoorCtl(ic, dr, armed)].filter(Boolean);
     const say = ic.id && spk && this._icSay === ic.id ? `<div class="vsay">${this._icG2Ok(ic) ? `<button class="icb ans" data-ic="g2|${E(ic.id)}">${MIC_I}<span>Speak with my voice</span></button>` : ""}${!(ic.speaker && ic.tts) ? "" : this._icPhrases(ic).map((t, i) => `<button class="icb" data-ic="say|${E(ic.id)}|${i}">${E(t)}</button>`).join("")}</div>` : "";
     const ictl = ic.id && vb.length ? `${say}<div class="vic">${vb.join("")}${dr ? `<span class="dst ${dr.open ? "open" : "closed"}" style="align-self:center">Door ${dr.word.toLowerCase()}</span>` : ""}</div>` : "";
     const arrows = cams.length > 1 ? `<button class="ib" data-cam="prev">‹</button><button class="ib" data-cam="next">›</button>` : "";
