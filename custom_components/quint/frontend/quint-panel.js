@@ -108,7 +108,7 @@ const SEC_BS = ["door", "window", "opening", "garage_door", "lock", "occupancy",
 const OFF = ["off", "unavailable", "unknown", "standby", "closed", "locked", "idle"];
 const KEY = "quint_cfg";
 const KD_MAX = 1000;   /* KNX devices that can be saved (the server keeps the same number) */
-const VER = "1.99.0";
+const VER = "1.100.0";
 const HOLD_MS = 1000;
 // z = how much a tile and its contents are scaled, m = how wide its column is (small sizes keep a little more room so the text still fits)
 const BELL_I = ic('<path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/>');
@@ -1317,7 +1317,7 @@ class QuintDashboard extends HTMLElement {
     } catch (e) { fail(e && (e.message || e.code)); }
   }
   /* sound on the intercom tile: off until you tap the speaker, then the tile shows the live picture with sound; tap again to mute */
-  _tileSndPref() { try { return localStorage.getItem("quint_tilesnd") === "1"; } catch (e) { return false; } }
+  _tileSndPref() { try { const v = localStorage.getItem("quint_tilesnd"); if (v === "1" || v === "0") return v === "1"; } catch (e) {} return !!(this._c.snd && this._c.snd.tile === true); }
   _tileVideos() { return Array.from((this.shadowRoot && this.shadowRoot.querySelectorAll(".icm .cvw .hav[data-ha]")) || []).map((h) => this._deep(h, "video")).filter(Boolean); }
   _tileSndApply() {
     const vs = this._tileVideos(); if (!vs.length || !this._tileSndPref()) return;
@@ -1335,7 +1335,7 @@ class QuintDashboard extends HTMLElement {
     this._tileBlk = false; this._last = null; this._draw(true);
     if (on) this._tileSndApply();
   }
-  _camSndPref() { try { return localStorage.getItem("quint_camsnd") !== "0"; } catch (e) { return true; } }
+  _camSndPref() { try { const v = localStorage.getItem("quint_camsnd"); if (v === "1" || v === "0") return v === "1"; } catch (e) {} return !(this._c.snd && this._c.snd.cam === false); }
   _camVideo() { const w = this.shadowRoot && this.shadowRoot.querySelector(".camv video[data-cvv]"); if (w) return w; const h = this.shadowRoot && this.shadowRoot.querySelector(".camv .hav[data-ha]"); return h ? this._deep(h, "video") : null; }
   _camSndApply() {
     const v = this._camVideo(); if (!v) return;
@@ -1566,6 +1566,7 @@ class QuintDashboard extends HTMLElement {
     c.order = { ...(c.order || {}), ...(o.order || {}) };
     ["name", "title", "bg", "pills"].forEach((k) => { if (o[k]) c[k] = o[k]; });
     if (typeof o.credit === "string") c.credit = o.credit;
+    if (o.snd && typeof o.snd === "object") c.snd = { cam: o.snd.cam !== false, tile: o.snd.tile === true };
     if (Array.isArray(o.hlist)) c.hlist = o.hlist.filter((x) => typeof x === "string");
     else if (o.hlay && Array.isArray(o.hlay.l) && Array.isArray(o.hlay.r)) c.hlist = [...o.hlay.l, ...o.hlay.r].filter((x) => typeof x === "string");
     if (Array.isArray(o.hbOrder)) c.hbOrder = o.hbOrder.filter((x) => ["clock", "wx", "greet", "scenes"].includes(x));
@@ -1588,7 +1589,7 @@ class QuintDashboard extends HTMLElement {
     if (o.tileAlpha !== undefined && Number.isFinite(+o.tileAlpha)) c.tileAlpha = Math.max(0, Math.min(100, Math.round(+o.tileAlpha)));
     if (o.eng === "std" || o.eng === "auto") c.eng = o.eng;
     if (o.cks === "analog" || o.cks === "digital") c.cks = o.cks;
-    if (o.push && typeof o.push === "object") c.push = { on: o.push.on === true, targets: (Array.isArray(o.push.targets) ? o.push.targets : []).filter((t) => typeof t === "string" && /^mobile_app_[a-z0-9_]{1,60}$/.test(t)).slice(0, 12) };
+    if (o.push && typeof o.push === "object") { const tg0 = (Array.isArray(o.push.targets) ? o.push.targets : []).filter((t) => typeof t === "string" && /^mobile_app_[a-z0-9_]{1,60}$/.test(t)).slice(0, 12); c.push = { on: o.push.on === true, targets: tg0, all: "all" in o.push ? o.push.all === true : !tg0.length }; }
     if (o.ntf && typeof o.ntf === "object") { const x = o.ntf, y = {}; if (typeof x.on === "boolean") y.on = x.on; if ([3, 5, 10, 30].includes(+x.mins)) y.mins = +x.mins; if (x.types && typeof x.types === "object") { y.types = {}; Object.keys(NT).forEach((k) => { if (typeof x.types[k] === "boolean") y.types[k] = x.types[k]; }); } c.ntf = y; }
     if (o.scr && typeof o.scr === "object") { const x = o.scr, y = {}; if (typeof x.awake === "boolean") y.awake = x.awake; if (typeof x.night === "boolean") y.night = x.night; if (["off", "aurora", "night", "analog", "frame", "home", "a", "b", "c"].includes(x.idle)) y.idle = { a: "analog", b: "aurora", c: "night" }[x.idle] || x.idle; ["mins", "n1", "n2"].forEach((k) => { if (Number.isFinite(+x[k])) y[k] = +x[k]; }); c.scr = y; }
     if (typeof o.clockTile === "boolean") c.clockTile = o.clockTile;
@@ -1787,8 +1788,9 @@ class QuintDashboard extends HTMLElement {
     else if (a === "scr") { const i = v.indexOf("|"), k = v.slice(0, i), x = v.slice(i + 1), o = (c.scr = c.scr || {}); if (["awake", "night"].includes(k)) o[k] = x === "1"; else if (["idle"].includes(k)) o.idle = x; else o[k] = +x; this._wkT = 0; this._ambHide(); }
     else if (a === "hbreset") { delete c.hbOrder; delete c.hlay; delete c.hlist; if (c.hfree) delete c.hfree.pos; try { localStorage.removeItem("quint_hbo"); localStorage.removeItem("quint_hlay"); localStorage.removeItem("quint_hlist"); localStorage.removeItem("quint_hfree"); } catch (e) {} this._last = null; }
     else if (a === "hfree") { const o = (c.hfree = c.hfree || {}); if (v === "off") o.off = !o.off; else if (v === "reset") { delete o.pos; try { localStorage.removeItem("quint_hfree"); } catch (e) {} this._toast("Tiles are back in their first places"); } this._last = null; }
-    else if (a === "push") { const i = v.indexOf("|"), k = v.slice(0, i), x = v.slice(i + 1), o = (c.push = c.push || { on: false, targets: [] }); if (k === "on") o.on = x === "1"; else if (k === "t" && /^mobile_app_[a-z0-9_]{1,60}$/.test(x)) { const s = new Set(o.targets || []); s.has(x) ? s.delete(x) : s.add(x); o.targets = [...s].slice(0, 12); } }
-    else if (a === "ntf") { const i = v.indexOf("|"), k = v.slice(0, i), x = v.slice(i + 1), o = (c.ntf = c.ntf || {}); if (k === "on") o.on = x === "1"; else if (k === "mins") o.mins = +x; else if (k.startsWith("t:") && NT[k.slice(2)]) (o.types = o.types || {})[k.slice(2)] = x === "1"; }
+    else if (a === "push") { const i = v.indexOf("|"), k = v.slice(0, i), x = v.slice(i + 1), o = (c.push = c.push || { on: false, targets: [] }); if (k === "on") { o.on = x === "1"; if (o.all === undefined) o.all = !(o.targets || []).length; } else if (k === "all") o.all = x === "1"; else if (k === "t" && /^mobile_app_[a-z0-9_]{1,60}$/.test(x)) { const s = new Set(o.targets || []); s.has(x) ? s.delete(x) : s.add(x); o.targets = [...s].slice(0, 12); } }
+    else if (a === "ntf") { const i = v.indexOf("|"), k = v.slice(0, i), x = v.slice(i + 1), o = (c.ntf = c.ntf || {}); if (k === "on") o.on = x === "1"; else if (k === "mins") o.mins = +x; else if (k === "sound") { if (["phone", "beep", "off"].includes(x)) { o.sound = x; delete o.snd; } } else if (k.startsWith("t:") && NT[k.slice(2)]) (o.types = o.types || {})[k.slice(2)] = x === "1"; }
+    else if (a === "snd") { const i = v.indexOf("|"), k = v.slice(0, i), x = v.slice(i + 1), o = (c.snd = c.snd || {}); if (k === "cam" || k === "tile") o[k] = x === "1"; }
     else if (a === "cks") c.cks = v === "analog" ? "analog" : "digital";
     else if (a === "ctile") c.clockTile = !c.clockTile;
     else if (a === "eng") { c.eng = v === "std" ? "std" : "auto"; this._haOff = false; this._haBad = new Set(); this._haOkN = 0; try { localStorage.removeItem("quint_haoff"); } catch (e) {} this._last = null; }
@@ -3541,12 +3543,14 @@ class QuintDashboard extends HTMLElement {
     return this._pi || { phones: [], log: [], loading: true };
   }
   _pushSec(sec, row, tg) {
-    const p = { on: false, targets: [], ...(this._c.push || {}) }, pi = this._pushInfo();
+    const p = { on: false, targets: [], ...(this._c.push || {}) }, pi = this._pushInfo(); p.all = p.all === undefined ? !(p.targets || []).length : p.all === true;
     const names = pi.phones.map((n) => `<button class="sbtn ${p.targets.includes(n) ? "pri2" : ""}" data-s="push|t|${n}">${p.targets.includes(n) ? "✓ " : ""}${this._esc(n.replace(/^mobile_app_/, "").replace(/_/g, " "))}</button>`).join("");
     return sec("Phone notifications", "the same alerts on the Home Assistant mobile app, even when Quint is closed",
       row("Send alerts to phones", "alarm, smoke, leaks, doorbell, doors left open, low batteries and Home Assistant messages, as chosen above (quiet hours apply; alarm and smoke alerts still ring)", tg(p.on, `data-s="push|on|${p.on ? 0 : 1}"`)) +
-      (p.on ? row("Which phones", pi.loading ? "looking for phones…" : pi.phones.length ? "every phone with the Home Assistant app that is signed in to this Home Assistant" : "No phone with the Home Assistant app was found. Install the app, sign in and allow notifications, then reload this page", `<div class="chks" style="display:flex;flex-wrap:wrap;gap:10px">${names}</div>`) +
-        row("Try it", "sends a test alert to the phones you ticked. It saves your settings first", `<button class="sbtn" data-s="pushtest|" ${p.targets.length ? "" : "disabled"}>Send to phones</button>`) : ""));
+      (p.on ? row("Every phone", "every user's phone with the Home Assistant app gets the alerts, also phones added later. Turn off to choose phones", tg(p.all, `data-s="push|all|${p.all ? 0 : 1}"`)) +
+        (p.all ? row("Phones found", pi.loading ? "looking for phones…" : pi.phones.length ? pi.phones.length + " phone" + (pi.phones.length > 1 ? "s" : "") + ": " + pi.phones.map((n) => n.replace(/^mobile_app_/, "").replace(/_/g, " ")).join(", ") : "No phone with the Home Assistant app was found. Install the app, sign in and allow notifications, then reload this page", "")
+          : row("Which phones", pi.loading ? "looking for phones…" : pi.phones.length ? "every phone with the Home Assistant app that is signed in to this Home Assistant" : "No phone with the Home Assistant app was found. Install the app, sign in and allow notifications, then reload this page", `<div class="chks" style="display:flex;flex-wrap:wrap;gap:10px">${names}</div>`)) +
+        row("Try it", "sends a test alert to " + (p.all ? "every phone" : "the phones you ticked") + ". It saves your settings first", `<button class="sbtn" data-s="pushtest|" ${p.all ? (pi.phones.length || pi.loading ? "" : "disabled") : p.targets.length ? "" : "disabled"}>Send to phones</button>`) : ""));
   }
   /* alerts the server sent while this screen was closed show up in the bell as well */
   _pushMerge(log) {
@@ -5843,6 +5847,7 @@ class QuintDashboard extends HTMLElement {
       return row("Notifications", "switch all alerts on or off", tg(cur.on, A("on", cur.on ? "0" : "1"))) +
         Object.keys(NT).map((k) => row(NT[k].n, NT[k].d, tg(cur.types[k], A("t:" + k, cur.types[k] ? "0" : "1")))).join("") +
         row("Left open after", "how long before an open door or gate sends an alert", `<div class="seg sm">${[3, 5, 10, 30].map((m) => `<button class="${cur.mins === m ? "on" : ""}" ${A("mins", m)}>${m} min</button>`).join("")}</div>`) +
+        (!pers ? row("Alert sound for everyone", "how alerts sound on every screen and phone, unless a person chooses their own. In the Home Assistant app Quint plays its own chime while the dashboard is open", `<div class="seg sm">${[["phone", "Follow the phone"], ["beep", "Chime in the app"], ["off", "Silent"]].map(([v, n]) => `<button class="${cur.sound === v ? "on" : ""}" ${A("sound", v)}>${n}</button>`).join("")}</div>`) : "") +
         (pers ? row("Sound", "how alerts sound on this device", `<div class="seg sm">${[["phone", "Follow my phone"], ["beep", "Beep in the app"], ["off", "Silent"]].map(([v, n]) => `<button class="${cur.sound === v ? "on" : ""}" ${A("sound", v)}>${n}</button>`).join("")}</div>`) +
           (cur.sound === "phone" ? row("Phone sound", (() => { const st = this._sysState(); return st === "granted" ? "On. A silent phone, Do Not Disturb or low volume makes the alert silent too" : st === "default" ? "Allow system notifications so your phone can play the alert sound" : st === "denied" ? "Blocked. Allow notifications for this site in the browser settings, then come back" : st === "insecure" ? "System notifications need a secure (https) address for Home Assistant, so Quint plays its own alert sound while the dashboard is open" : "This browser or app cannot show system notifications, so Quint plays its own alert sound while the dashboard is open. Tap the screen once after opening the app so the phone allows sound"; })(), (["none", "insecure"].includes(this._sysState()) ? '<button class="sbtn" data-sc="ntftest|">Send a test alert</button>' : "") + (this._sysState() === "default" ? '<button class="sbtn pri2" data-sc="ntfperm|">Allow</button>' : "") + (this._sysState() === "granted" ? '<button class="sbtn" data-sc="ntftest|">Send a test alert</button>' : "")) : cur.sound === "beep" ? row("Test", "the beep plays even when the phone is on silent", '<button class="sbtn" data-sc="ntftest|">Send a test alert</button>') : "") : "");
     };
@@ -5867,6 +5872,9 @@ class QuintDashboard extends HTMLElement {
       body = sec("Your notifications", pers ? "this device only" : "using the shared setting", ntfRows(this._ntf(), "data-sc", true) + (pers ? row("Shared setting", "forget the choices on this device", '<button class="sbtn" data-sc="ntfd|">Same as shared</button>') : "")) +
         sec("Try it", "see how an alert looks on this screen", row("Send a test notification", "", '<button class="sbtn" data-ntf="test">Send test</button>')) +
         (adm ? this._pushSec(sec, row, tg) : "") +
+        (adm ? sec("Camera sound for everyone", "the starting choice on every screen and phone. A person can still change it with the speaker button on their own device",
+          row("Big camera", "play the sound of the camera when the big camera opens", tg(!(c.snd && c.snd.cam === false), `data-s="snd|cam|${c.snd && c.snd.cam === false ? 1 : 0}"`)) +
+          row("Intercom tile", "show the live picture with sound on the intercom tile (off: the tile has the quiet picture and a speaker button)", tg(!!(c.snd && c.snd.tile === true), `data-s="snd|tile|${c.snd && c.snd.tile === true ? 0 : 1}"`))) : "") +
         (adm ? sec("Shared setting for everyone", "what everybody gets unless they choose their own", ntfRows(this._ntf0(), "data-s", false)) : "");
     } else if (tab === "general") {
       const bg = { preset: "midnight", mode: "preset", dim: 0, blur: 0, ...(c.bg || {}) }, dv = localStorage.getItem("quint_dev") || "auto";

@@ -135,13 +135,23 @@ def persistent(notification_id: str, title: Any, message: Any) -> dict[str, Any]
 
 def clean_push(raw: Any) -> dict[str, Any]:
     """Validate the shared setting {"on": bool, "targets": ["mobile_app_x", ...]}."""
-    out: dict[str, Any] = {"on": False, "targets": []}
+    out: dict[str, Any] = {"on": False, "targets": [], "all": True}
     if isinstance(raw, dict):
         out["on"] = raw.get("on") is True
         t = raw.get("targets")
         if isinstance(t, list):
             out["targets"] = sorted({x for x in t if isinstance(x, str) and x.startswith("mobile_app_") and len(x) <= 80 and x.replace("_", "").isalnum()})[:12]
+        # "every phone" is the default; a setting made before it existed with chosen phones keeps exactly those phones
+        out["all"] = raw["all"] is True if "all" in raw else not out["targets"]
     return out
+
+
+def phone_targets(push: dict[str, Any], services: Any) -> list[str]:
+    """The notify services to send to: every phone with the Home Assistant app (all users), or the chosen ones."""
+    if push.get("all"):
+        names = sorted(n for n in (services or []) if isinstance(n, str) and n.startswith("mobile_app_") and len(n) <= 80)
+        return names[:24]
+    return list(push.get("targets") or [])
 
 
 def in_quiet(quiet: Any, hour: int, crit: bool) -> bool:

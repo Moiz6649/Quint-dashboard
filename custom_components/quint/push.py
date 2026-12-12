@@ -27,6 +27,7 @@ from .push_rules import (
     left_open,
     offline,
     persistent,
+    phone_targets,
     service_of,
     type_on,
 )
@@ -167,7 +168,7 @@ class QuintPush:
         """Send one alert to the chosen phones; returns how many phones were asked."""
         push = self.settings()
         if not force:
-            if not push["on"] or not push["targets"]:
+            if not push["on"] or not self._targets(push):
                 return 0
             if not type_on(self._cfg.get("ntf"), alert["type"]):
                 return 0
@@ -193,7 +194,7 @@ class QuintPush:
         else:
             data["push"] = {"interruption-level": "time-sensitive" if alert.get("ring") else "active"}
         sent = 0
-        for target in self.settings()["targets"]:
+        for target in self._targets(self.settings()):
             if not self.hass.services.has_service("notify", target):
                 continue
             try:
@@ -205,11 +206,19 @@ class QuintPush:
                 _LOGGER.debug("Could not notify %s", target, exc_info=True)
         return sent
 
+    def _targets(self, push: dict[str, Any]) -> list[str]:
+        try:
+            services = self.hass.services.async_services().get("notify") or {}
+        except Exception:  # noqa: BLE001
+            services = {}
+        return phone_targets(push, services)
+
     async def async_test(self) -> dict[str, Any]:
         push = self.settings()
-        have = [t for t in push["targets"] if self.hass.services.has_service("notify", t)]
+        targets = self._targets(push)
+        have = [t for t in targets if self.hass.services.has_service("notify", t)]
         sent = await self._send({"type": "test", "title": "Quint test", "msg": "This is how Quint alerts arrive on your phone"}, force=True)
-        return {"sent": sent, "targets": push["targets"], "missing": [t for t in push["targets"] if t not in have]}
+        return {"sent": sent, "targets": targets, "missing": [t for t in targets if t not in have]}
 
     async def _remember(self, alert: dict[str, Any]) -> None:
         now = int(time.time() * 1000)
