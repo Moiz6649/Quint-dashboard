@@ -107,7 +107,7 @@ const SEC_BS = ["door", "window", "opening", "garage_door", "lock", "occupancy",
 const OFF = ["off", "unavailable", "unknown", "standby", "closed", "locked", "idle"];
 const KEY = "quint_cfg";
 const KD_MAX = 1000;   /* KNX devices that can be saved (the server keeps the same number) */
-const VER = "1.89.3";
+const VER = "1.90.0";
 const HOLD_MS = 1000;
 // z = how much a tile and its contents are scaled, m = how wide its column is (small sizes keep a little more room so the text still fits)
 const BELL_I = ic('<path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/>');
@@ -512,7 +512,7 @@ ha-icon{--mdc-icon-size:24px;display:inline-flex}.tpl{cursor:pointer;min-height:
 .rg{color:var(--ok);font-weight:700;animation:blink 1s steps(2) infinite}@keyframes blink{50%{opacity:.35}}
 .bc.icm .cvw{min-height:150px}
 .bigic .cvw{min-height:340px}
-.vic{display:flex;gap:10px;justify-content:center;padding:0 20px 6px}.vic .icb{flex-direction:row;gap:8px;padding:11px 20px;font-size:13px}
+.icm.icg{display:flex;flex-direction:column;min-width:0;overflow:hidden}.icg .cvw{flex:1 1 auto;min-height:140px;aspect-ratio:auto}.icg .icr{flex:none}.ictalk{padding:8px 0 0}.ictk{font-size:12px;opacity:.8;padding:6px 2px}.pic{margin:0 0 12px}.pic .icm{display:block}.vic{display:flex;gap:10px;justify-content:center;padding:0 20px 6px}.vic .icb{flex-direction:row;gap:8px;padding:11px 20px;font-size:13px}
 /* ===== scenes ===== */
 .capr{display:flex;justify-content:space-between;align-items:center}
 .caps{display:flex;gap:6px}
@@ -3258,6 +3258,7 @@ class QuintDashboard extends HTMLElement {
     this._lvc = this._lvc || {};
     for (const p of ph) {
       const [r, i] = p.dataset.lv.split(":");
+      if (r === "ic") { await this._mountIc(p); continue; }
       if (r === "house") { if (i === "edit") await this._mountH3Edit(p); else await this._mountH3(p, i); continue; }
       const it = (this._c.custom[r] || [])[+i]; if (!it) continue;
       const k = JSON.stringify(it.config); let el = this._lvc[k];
@@ -3796,7 +3797,7 @@ class QuintDashboard extends HTMLElement {
   }
   _icCur() { const l = this._ics(); return l[Math.min(this._icSel || 0, l.length - 1)]; }
   _ics() { const c = this._c; if (!c.intercoms) { c.intercoms = c.intercom ? [{ id: "ic1", ...c.intercom }] : []; delete c.intercom; } return c.intercoms; }
-  _icOk(ic) { return !!(ic && (ic.camera || (ic.door && ic.door.a) || (ic.audio && ic.audio.a))); }
+  _icOk(ic) { return !!(ic && (ic.camera || ic.image || (ic.door && ic.door.a) || (ic.audio && ic.audio.a))); }
   _icOn() { return this._ics().some((x) => this._icOk(x)); }
   _icList() { return this._ics().filter((x) => this._icOk(x)); }
   _icName(ic) { const l = this._ics(); return ic.name || (l.length > 1 ? SV.intercom.n + " " + (l.indexOf(ic) + 1) : SV.intercom.n); }
@@ -3845,15 +3846,17 @@ class QuintDashboard extends HTMLElement {
     const lock = lockI || pick("lock", /door|entry|front|gate/i) || all("lock")[0] || "";
     const bell = pick("event", /doorbell|ring|bell/i) || pick("binary_sensor", /doorbell|ring|bell/i);
     const spk = pick("media_player", /intercom|ua-g3/i);
+    const img = pick("image", /thumbnail|snapshot/i, /door|intercom|ua-g3|entry|front/i), btn = pick("button", /unlock|open.?door/i, null, /restart|reboot|identify|reset/i);
     const tts = all("tts").find((i) => /piper|cloud|google|microsoft|openai|elevenlabs/i.test(i)) || all("tts")[0] || "";
-    return { cam, lock, bell, spk, tts, sure: !!(camI || lockI) };
+    return { cam, lock, bell, spk, tts, img, btn, sure: !!(camI || lockI) };
   }
   /* fills what is still empty in one intercom from the entities of Home Assistant; true when something changed */
   _icFill(ic, f) {
     f = f || this._icFind(); let ch = false;
     const set = (o, k, v) => { if (v && !o[k]) { o[k] = v; ch = true; } };
     if (!ic.name) { ic.name = "Intercom"; ch = true; }
-    set(ic, "camera", f.cam); set(ic, "bell", f.bell); set(ic, "speaker", f.spk); set(ic, "tts", f.tts); set(ic, "state", f.lock);
+    set(ic, "camera", f.cam); set(ic, "image", f.img); set(ic, "bell", f.bell); set(ic, "speaker", f.spk); set(ic, "tts", f.tts); set(ic, "state", f.lock);
+    if (!f.lock && f.btn && !(ic.door && ic.door.a)) { ic.door = { ...(ic.door || {}), a: f.btn }; ch = true; }
     if (f.lock) { if (!(ic.door && ic.door.a)) { ic.door = { ...(ic.door || {}), a: f.lock }; ch = true; } if (!(ic.lock && ic.lock.a)) { ic.lock = { ...(ic.lock || {}), a: f.lock }; ch = true; } }
     return ch;
   }
@@ -3863,7 +3866,7 @@ class QuintDashboard extends HTMLElement {
     delete this._c.icNoAuto;
     const f = this._icFind(), got = [], miss = [], put = (ok, what) => (ok ? got : miss).push(what);
     const fresh = ic.auto === undefined; this._icFill(ic, f); if (fresh) ic.auto = true;
-    put(!!ic.camera, "camera"); put(!!(ic.door && ic.door.a), "door lock"); put(!!ic.bell, "doorbell"); put(!!ic.speaker, "speaker"); put(!!ic.tts, "voice (text to speech)");
+    put(!!ic.camera, "camera"); put(!!ic.image, "door snapshot"); put(!!(ic.door && ic.door.a), "unlock"); put(!!ic.bell, "doorbell"); put(!!ic.speaker, "speaker"); put(!!ic.tts, "voice (text to speech)");
     this._toast((got.length ? "Found: " + got.join(", ") : "Nothing found") + (miss.length ? ". Still to choose: " + miss.join(", ") : "."));
   }
   /* every few seconds, as the administrator: an intercom of UniFi is found and set up by itself, and entities that come later are added */
@@ -3915,14 +3918,57 @@ class QuintDashboard extends HTMLElement {
     if (!canLock) return `<div class="icseg one">${un}</div>`;
     return `<div class="icseg"><button class="icb lk ${isLocked ? "cur" : ""}" data-ic="lock|${id}">${LOCK_I}<span>${isLocked ? "Locked" : "Lock"}</span></button>${un}</div>`;
   }
-  _icCard(ic, big) {
+  /* the image of the door when the reader has no live video (UniFi Access): the thumbnail image entity */
+  _icSnap(ic) {
+    const s = ic.image && this._h.states[ic.image]; if (!s || ["unavailable", "unknown"].includes(s.state) && !s.attributes.entity_picture) return "";
+    return s.attributes.entity_picture ? this._h.hassUrl(s.attributes.entity_picture) : "";
+  }
+  _icCard(ic, big, full) {
     const H = this._h.states, E = (t) => this._esc(t), cam = ic.camera && H[ic.camera], ring = this._ringing(ic), door = this._arm === "door:" + ic.id, dr = this._icDoor(ic);
-    const pic = cam && cam.attributes.entity_picture && !["unavailable", "unknown"].includes(cam.state) ? this._h.hassUrl(cam.attributes.entity_picture) : "";
-    const view = pic ? `<div class="cvw" data-cam="${ic.camera}"><img class="cam" data-src="${pic}" src="${pic}"><span class="cn">${E(this._nm(ic.camera))}</span><span class="live">${ring ? "Ringing" : "Live"}</span><span class="xp">⤢</span></div>` : `<div class="cvw" style="cursor:default;font-size:44px">${PHONE_I}</div>`;
+    const pic = cam && cam.attributes.entity_picture && !["unavailable", "unknown"].includes(cam.state) ? this._h.hassUrl(cam.attributes.entity_picture) : "", snap = pic ? "" : this._icSnap(ic);
+    const view = pic ? `<div class="cvw" data-cam="${ic.camera}"><img class="cam" data-src="${pic}" src="${pic}"><span class="cn">${E(this._nm(ic.camera))}</span><span class="live">${ring ? "Ringing" : "Live"}</span><span class="xp">⤢</span></div>`
+      : snap ? `<div class="cvw" style="cursor:default"><img class="cam" src="${snap}"><span class="cn">${E(this._nm(ic.image))}</span><span class="live">${ring ? "Ringing" : "Snapshot"}</span></div>` : `<div class="cvw" style="cursor:default;font-size:44px">${PHONE_I}</div>`;
     const b = (kind, ico, t, cls) => `<button class="icb ${cls || ""}" data-ic="${kind}|${E(ic.id)}">${ico}<span>${t}</span></button>`;
     const spk = !ic.noSpeak && ic.speaker && ic.tts;
     const btns = [ring && ic.camera && b("answer", VIDEO_I, "Answer", "ans"), !ic.noVideo && b("video", VIDEO_I, "Video call"), !ic.noAudio && b("audio", PHONE_I, "Audio call"), spk && b("speak", MIC_I, "Speak"), !ic.noDoor && this._icDoorCtl(ic, dr, door)].filter(Boolean);
-    return `<div class="bc icm ${ring ? "ringing" : ""} ${big ? "bigic" : ""}" data-id="b:ic:${E(ic.id)}"><div class="bh" ${this._tileGo("intercom")}><span>${E(this._icName(ic))}</span><span class="bs">${ring ? '<b class="rg">Ringing</b>' : dr ? `<b class="dst ${dr.open ? "open" : "closed"}">Door ${dr.word.toLowerCase()}</b>` : "Ready"}</span></div>${view}${btns.length ? `<div class="icr" style="grid-template-columns:repeat(auto-fit,minmax(${btns.length > 4 ? 76 : 96}px,1fr))">${btns.join("")}</div>` : ""}</div>`;
+    const talk = this._icTalkOn(ic) ? `<div class="ictalk" data-lv="ic:${E(ic.id)}:${full ? "h" : big ? "p" : "c"}"></div>` : "";
+    const fl = full ? ` icg" data-icfull="1" data-icb="${btns.length}" data-ict="${talk ? 1 : 0}" data-fw="2" style="§IC§` : "";
+    return `<div class="bc icm ${ring ? "ringing" : ""} ${big ? "bigic" : ""}${fl}" data-id="b:ic:${E(ic.id)}"><div class="bh" ${this._tileGo("intercom")}><span>${E(this._icName(ic))}</span><span class="bs">${ring ? '<b class="rg">Ringing</b>' : dr ? `<b class="dst ${dr.open ? "open" : "closed"}">Door ${dr.word.toLowerCase()}</b>` : "Ready"}</span></div>${view}${btns.length ? `<div class="icr" style="grid-template-columns:repeat(auto-fit,minmax(${btns.length > 4 ? 76 : 96}px,1fr))">${btns.join("")}</div>` : ""}${talk}</div>`;
+  }
+  /* the two-way talk card (Doorbell Live): its settings are copied from the card's own page as simple "key: value" lines or JSON, and Quint shows the card itself */
+  _icTalkCfg(ic) {
+    const t = ic && ic.talk; if (!t || typeof t !== "string") return null; let o = null;
+    if (/^\s*\{/.test(t)) { try { o = JSON.parse(t); } catch (e) { return null; } }
+    else {
+      o = {};
+      for (const ln of t.split(/\r?\n/)) {
+        const l = ln.replace(/\s+#.*$/, "").trimEnd(); if (!l.trim() || /^\s*#/.test(l) || /^---\s*$/.test(l)) continue;
+        const m = /^([A-Za-z0-9_.-]+)\s*:\s*(.*)$/.exec(l); if (!m || /^\s/.test(l)) return null;
+        let v = m[2].trim(); if (/^(["']).*\1$/.test(v)) v = v.slice(1, -1); else if (/^(true|false)$/i.test(v)) v = v.toLowerCase() === "true"; else if (v !== "" && !isNaN(v)) v = +v;
+        o[m[1]] = v;
+      }
+    }
+    return o && typeof o === "object" && !Array.isArray(o) && typeof o.type === "string" && o.type ? o : null;
+  }
+  _icTalkOn(ic) { return !!this._icTalkCfg(ic); }
+  /* the card file of Doorbell Live is added by HACS; when the dashboard has not loaded it yet, load it once from the same address */
+  async _icTalkLoad(cfg) {
+    const tag = String(cfg.type || "").replace(/^custom:/, "");
+    if (!cfg.type.startsWith("custom:") || (window.customElements && customElements.get(tag))) return true;
+    if (this._tkLoad === undefined) { this._tkLoad = import("/hacsfiles/unifi-doorbell-live-card/doorbell-live-card.js").then(() => true, () => false); }
+    const ok = await this._tkLoad; if (ok) { try { await customElements.whenDefined(tag); } catch (e) {} }
+    return !!(window.customElements && customElements.get(tag));
+  }
+  async _mountIc(p) {
+    const [, id, where] = p.dataset.lv.split(":"), ic = this._ics().find((x) => x.id === id), cfg = this._icTalkCfg(ic); if (!cfg) return;
+    const k = "ic|" + where + "|" + JSON.stringify(cfg); this._lvc = this._lvc || {}; let el = this._lvc[k];
+    if (!el) {
+      this._lvc[k] = el = document.createElement("div"); el.className = "ictk"; el.textContent = "Loading the talk card…";
+      const ok = await this._icTalkLoad(cfg);
+      if (!ok) { el.textContent = "The talk card “" + cfg.type + "” is not available. Install it in HACS (unifi-doorbell-live-card), add its file as a dashboard resource, and reload."; return; }
+      try { const hp = await window.loadCardHelpers(); const c = await hp.createCardElement(cfg); c.hass = this._h; el.textContent = ""; el.appendChild(c); el._c = c; } catch (e) { el.textContent = "Talk card error: " + e.message; }
+    }
+    if (el._c) el._c.hass = this._h; if (el.parentNode !== p) { while (p.firstChild) p.removeChild(p.firstChild); p.appendChild(el); }
   }
   _icPage() {
     const l = this._icList(), hint = this._admin() && l.some((ic) => !(ic.door && ic.door.a && ic.audio && ic.audio.a && ic.camera)) ? `<div class="lbl" style="margin-top:14px">Finish the set-up in Settings → Intercom (camera, door-open action, audio call).</div>` : "";
@@ -4151,6 +4197,7 @@ class QuintDashboard extends HTMLElement {
     const k = key.slice(2), E = (t) => this._esc(t);
     if (k === "camwall" || k === "house") return [];
     if (k === "intercom") return this._icList().map((ic) => {
+      if (ic.full) return this._icCard(ic, false, true);
       const ring = this._ringing(ic), dr = this._icDoor(ic);
       return this._mxCell(key, { id: "ic:" + ic.id, n: this._icName(ic), v: ring ? "Ringing" : dr ? dr.word : "Ready", l: ring ? "someone is at the door" : "door station", on: ring || !!(dr && !dr.open && dr.lockish), cls: ring ? "ringing" : dr && dr.open ? "warn" : "" });
     });
@@ -4249,7 +4296,7 @@ class QuintDashboard extends HTMLElement {
   _dbCells(key) {
     const k = key.slice(2), H = this._h.states, E = (t) => this._esc(t);
     if (k === "camwall" || k === "house") return [];
-    if (k === "intercom") return this._icList().map((ic) => { const ring = this._ringing(ic), dr = this._icDoor(ic); return `<div class="bc dbt d1 ${ring ? "on ringing" : ""}" data-id="db:ic:${E(ic.id)}" ${this._tileGo(k)} style="--c:${SV.intercom.c}"><div class="dbh"><i class="dbi">${SV.intercom.i}</i><span class="dbn"><b>${E(this._icName(ic))}</b><small>${ring ? "Ringing" : dr ? E(dr.word) : "Ready"}</small></span></div></div>`; });
+    if (k === "intercom") return this._icList().map((ic) => { if (ic.full) return this._icCard(ic, false, true); const ring = this._ringing(ic), dr = this._icDoor(ic); return `<div class="bc dbt d1 ${ring ? "on ringing" : ""}" data-id="db:ic:${E(ic.id)}" ${this._tileGo(k)} style="--c:${SV.intercom.c}"><div class="dbh"><i class="dbi">${SV.intercom.i}</i><span class="dbn"><b>${E(this._icName(ic))}</b><small>${ring ? "Ringing" : dr ? E(dr.word) : "Ready"}</small></span></div></div>`; });
     if (k === "kdev") return this._kdHomeTiles("kdev");
     if (k === "groups") return this._grpTiles(false);
     if (k === "devices") return this._devTiles(true);
@@ -4267,6 +4314,7 @@ class QuintDashboard extends HTMLElement {
     const mo = this._hmx(), segs = [];
     if (!this._hlayStored() && !this._frPhone() && keys.includes("b:scenes")) { keys = keys.filter((k) => k !== "b:scenes"); let j = -1; keys.forEach((k, i) => { if (k[0] === "s" || k[0] === "c") j = i; }); keys.splice(j + 1, 0, "b:scenes"); }   // not arranged yet: the scenes sit under the tiles and cards
     const seen = new Set(), add = (t, h) => {
+      if (t === "g" && h.includes('data-icfull="1"') && this._frHome()) { t = "f"; h = h.replace(' style="§IC§"', ""); }
       if (t === "g") { const m = /data-id="([^"]+)"/.exec(h); if (m) { if (seen.has(m[1])) return; seen.add(m[1]); } }
       const l = segs[segs.length - 1]; if (l && l.t === t && t !== "b" && t !== "f") l.h.push(h); else segs.push({ t, h: [h] }); };
     const cards = mo.style === "cards", dash = mo.style === "dash"; this._mcd = cards;
@@ -4289,7 +4337,7 @@ class QuintDashboard extends HTMLElement {
     if (this._frHome()) return this._mxFree(segs, dash);
     this._frN = 0;
     const nc = dash ? this._dbCols() : this._mxCols(Math.max(0, ...segs.filter((g) => g.t === "g").map((g) => g.h.length)), cards), st = this._mxStyle(nc, dash ? undefined : cards);
-    segs.forEach((g) => { g.h = g.h.map((h) => (h.includes("§SC§") ? this._scnFit(h, nc, dash) : h)); });
+    segs.forEach((g) => { g.h = g.h.map((h) => (h.includes("§SC§") ? this._scnFit(h, nc, dash) : h.includes("§IC§") ? this._icFit(h, nc, dash) : h)); });
     return segs.map((g) => `<div class="mxs ${g.t}${cards && g.t === "g" ? " mcd" : ""}${dash && g.t === "g" ? " dbd" : ""}" style="${st}">${g.h.join("")}</div>`).join("");
   }
   /* how wide the Scenes tile is (columns of the grid; 0 = automatic: 2, or 3 with more than 6 scenes; 9 = the whole row) and how many rows it needs for its buttons */
@@ -4298,6 +4346,13 @@ class QuintDashboard extends HTMLElement {
     const per = Math.max(1, span), rows = Math.ceil(cnt / per), need = 56 + rows * 44 + (rows - 1) * 8, k = { s: 0.86, m: 1, l: 1.2 }[this._hmx().size] || 1;
     const R = Math.max(2, dash ? Math.ceil((need + 12) / (62 * k + 12)) : Math.ceil((need + 9) / (142 * (this._z || 1) * k + 9)));
     return h.replace("§SC§", `grid-column:span ${span};grid-row:span ${R}`).replace("§SP§", `grid-template-columns:repeat(${per},minmax(0,1fr))`);
+  }
+  /* the full intercom on the Home grid: 2 tiles wide, tall enough for the picture, the buttons and the talk card */
+  _icFit(h, n, dash) {
+    const nb = +((/data-icb="(\d+)"/.exec(h) || [])[1]) || 3, talk = /data-ict="1"/.test(h), span = Math.max(1, Math.min(n, 2)), per = Math.max(2, span * 2), rows = Math.ceil(nb / per);
+    const need = 36 + 190 + 12 + rows * 58 + 28 + (talk ? 150 : 0), k = { s: 0.86, m: 1, l: 1.2 }[this._hmx().size] || 1;
+    const R = Math.max(3, dash ? Math.ceil((need + 12) / (62 * k + 12)) : Math.ceil((need + 9) / (142 * (this._z || 1) * k + 9)));
+    return h.replace("§IC§", `grid-column:span ${span};grid-row:span ${R}`);
   }
   _bento(k) { const r = this._bentoOne(k); return (Array.isArray(r) ? r : [r]).map((p) => ({ ...p, h: p.h.replace(/^<div /, `<div data-sk="${this._esc(k)}" data-hi="s:${this._esc(k)}" style="--sc:${(SV[k] || {}).c || "#8d9ab8"}" `) })); }
   _bentoOne(k) {
@@ -4552,7 +4607,7 @@ class QuintDashboard extends HTMLElement {
       this._svcs().forEach((k) => {
         if (k === "camwall") cells.push(this._mxCell("s:" + k, { id: k, n: SV[k].n, v: String(this._wallCams().length), l: "cameras on one screen", nohi: true }));
         else if (k === "house") cells.push(this._mxCell("s:" + k, { id: k, n: SV[k].n, v: "3D", l: "open the house", nohi: true }));
-        else this._mxCells("s:" + k).forEach((h) => cells.push(h.replace(/ data-hi="[^"]*"/, "")));
+        else this._mxCells("s:" + k).forEach((h) => { if (!h.includes('data-icfull="1"')) cells.push(h.replace(/ data-hi="[^"]*"/, "")); });   /* a full intercom is shown by the cards below */
       });
       if (cells.length) menu = `<div class="mxs g mxp" style="${this._mxStyle(this._mxCols(cells.length))}">${cells.join("")}</div>`;
     }
@@ -4753,10 +4808,10 @@ class QuintDashboard extends HTMLElement {
     const snap = this._h.hassUrl(s.attributes.entity_picture), stream = snap.replace("/camera_proxy/", "/camera_proxy_stream/");
     if (this._camId !== id) { this._camId = id; this._camSince = Date.now(); }
     const ic = this._icList().find((x) => x.camera === id) || {}, armed = this._arm === "door:" + ic.id;
-    const spk = !ic.noSpeak && ic.speaker && ic.tts, dr = this._icDoor(ic);
+    const spk = !ic.noSpeak && ic.speaker && ic.tts, dr = this._icDoor(ic), talkD = ic.id && this._icTalkOn(ic) ? `<div class="ictalk" data-lv="ic:${E(ic.id)}:d"></div>` : "";
     const vb = [!ic.noAudio && ic.audio && ic.audio.a && `<button class="icb" data-ic="audio|${E(ic.id || "")}">${PHONE_I}<span>Talk</span></button>`, spk && `<button class="icb ${this._icSay === ic.id ? "armed" : ""}" data-ic="speak|${E(ic.id || "")}">${MIC_I}<span>Speak</span></button>`, !ic.noDoor && this._icDoorCtl(ic, dr, armed)].filter(Boolean);
     const say = ic.id && spk && this._icSay === ic.id ? `<div class="vsay">${this._icPhrases(ic).map((t, i) => `<button class="icb" data-ic="say|${E(ic.id)}|${i}">${E(t)}</button>`).join("")}</div>` : "";
-    const ictl = ic.id && vb.length ? `${say}<div class="vic">${vb.join("")}${dr ? `<span class="dst ${dr.open ? "open" : "closed"}" style="align-self:center">Door ${dr.word.toLowerCase()}</span>` : ""}</div>` : "";
+    const ictl = ic.id && (vb.length || talkD) ? `${say}${vb.length ? `<div class="vic">${vb.join("")}${dr ? `<span class="dst ${dr.open ? "open" : "closed"}" style="align-self:center">Door ${dr.word.toLowerCase()}</span>` : ""}</div>` : ""}${talkD}` : "";
     const arrows = cams.length > 1 ? `<button class="ib" data-cam="prev">‹</button><button class="ib" data-cam="next">›</button>` : "";
     return `<div class="camv" data-cam="bg"><div class="vh"><span class="live">Live</span><span class="vt">${E(this._nm(id))}</span><span class="grow"></span>${arrows}<button class="ib" data-cam="close">✕</button></div><div class="vb">${this._haOn() && !this._camFb && !(this._haBad || new Set()).has(id) ? this._haHost(id, false, snap) : ""}${this._haOn() && !this._camFb && !(this._haBad || new Set()).has(id) ? "" : `<img class="camx" data-cam="keep" data-src="${stream}" data-snap="${snap}" style="background:#000 url('${E(snap)}') center/contain no-repeat" src="${this._camFb ? snap : stream}">`}</div>${ictl}<div class="vf">${cams.map((i) => `<button class="cc2 ${i === id ? "on" : ""}" data-id="cc:${i}" data-cam="${i}">${E(this._nm(i))}</button>`).join("")}</div></div>`;
   }
@@ -5756,16 +5811,24 @@ class QuintDashboard extends HTMLElement {
         body = head + sec("Settings of " + E(this._icName(ic)), "",
           row("Name", "", txt("name", "Intercom")) +
           row("Camera", "the video of your door station", `<select data-icf="camera"><option value="">(none)</option>${cams.map((i) => `<option value="${E(i)}" ${ic.camera === i ? "selected" : ""}>${E(this._nm(i))}</option>`).join("")}</select>`) +
+          row("Door snapshot", "UniFi Access readers have no live video: choose the image entity of the door, for example image.front_door_thumbnail. It is shown when no camera is chosen", txt("image", "image.front_door_thumbnail")) +
           row("Doorbell sensor", "optional: a binary_sensor or event that rings", txt("bell", "binary_sensor.doorbell")) +
           row("Door status", "optional: the door contact, lock or cover, so the tile shows Door open or Door closed. Left empty, a lock, cover or contact sensor chosen as the open-door action is used", txt("state", "binary_sensor.front_door")) +
           row("Flip the door status", "turn this on when the tile says open while the door is closed (some contact sensors work the other way round)", tg(!!ic.inv, 'data-s="icflag|inv"')) +
-          row("Open video on ring", "show the big camera by itself when the bell rings", tg(!!ic.auto, 'data-s="icflag|auto"'))) +
+          row("Open video on ring", "show the big camera by itself when the bell rings", tg(!!ic.auto, 'data-s="icflag|auto"')) +
+          row("Full intercom on the Home page", "show this intercom as its own big tile on Home (picture and all buttons) instead of the small tile that opens the Intercom page", tg(!!ic.full, 'data-s="icflag|full"'))) +
         sec("Buttons", "choose which buttons are shown on the tile, page and big camera",
           row("Video call", "opens the big camera", tg(!ic.noVideo, 'data-s="icflag|noVideo"')) +
           row("Audio call", "", tg(!ic.noAudio, 'data-s="icflag|noAudio"')) +
           row("Lock and unlock", "one switch with both halves, Lock and Unlock; the one that is true now is lit", tg(!ic.noDoor, 'data-s="icflag|noDoor"')) +
           row("Speak", "", tg(!ic.noSpeak, 'data-s="icflag|noSpeak"'))) +
-        sec("UniFi Access intercom (Ubiquiti UA-G3)", "one tap fills the camera, door lock, doorbell, speaker and voice from your Home Assistant entities (UniFi Protect and UniFi Access). Then check each field below", `<div class="btns"><button class="pri" data-s="icunifi|">Set up for a UniFi intercom</button></div><div class="lbl" style="padding:8px 4px 0">How it works: when the bell rings the tile shows a green Answer button that opens the live video. There you can Unlock and Lock the door and say a quick reply through the intercom speaker. Talking live with your own voice is not possible from Home Assistant: put the link of the UniFi Access app or your phone call in Audio call below.</div>`) +
+        sec("UniFi Access intercom (Ubiquiti UA-G3)", "one tap fills the camera, snapshot, door lock or unlock button, doorbell, speaker and voice from your Home Assistant entities (UniFi Protect and UniFi Access). Then check each field below", `<div class="btns"><button class="pri" data-s="icunifi|">Set up for a UniFi intercom</button></div><div class="lbl" style="padding:8px 4px 0">When the bell rings the tile shows a green Answer button that opens the picture. There you can Unlock and Lock the door and say a quick reply through the intercom speaker. Talking live with your own voice needs the Setup (two-way talk) section below.</div>`) +
+        sec("UniFi Access: what you get in Home Assistant", "which camera option fits your door station",
+          `<div class="lbl" style="padding:6px 4px 10px"><b>Option 1: UniFi Access integration</b> (built into Home Assistant 2026.4). A reader (G2 or G3 Reader Pro, Intercom, G3 Intercom) gives <b>no live video</b> to Home Assistant, only a snapshot. Create the API token in the <b>UniFi Access app</b> under Settings → General → API Token (not the console Integrations page). Per door you get an Unlock button, the doorbell event (<code>event.…_doorbell</code>, event type <code>ring</code>), a door open/closed sensor and the snapshot <code>image.…_thumbnail</code>.<br>In the fields above: <b>Door snapshot</b> = the image entity, <b>Doorbell sensor</b> = the event entity, <b>Unlock door</b> = the button, <b>Door status</b> = the door sensor.</div><div class="lbl" style="padding:0 4px 10px"><b>Option 2: G6 Entry or G6 Pro Entry</b> added through the <b>UniFi Protect</b> integration is a normal live camera (needs Protect 7.2.105 or newer, an API key and a local user; the stream is RTSPS). Choose it as <b>Camera</b> above and also add UniFi Access for the unlock and doorbell events.</div><div class="lbl" style="padding:0 4px 4px"><b>Option 3: keep your reader</b> and add a UniFi Protect camera next to the door. Choose that camera as <b>Camera</b>; the reader still provides unlock, doorbell and the snapshot.</div>`) +
+        sec("Setup (two-way talk)", "talk to the visitor with your own voice through the Doorbell Live integration and its card. It is installed in Home Assistant, not in Quint; Quint shows its card inside the intercom",
+          `<div class="lbl" style="padding:6px 4px 10px"><b>1.</b> HACS → three dots → <b>Custom repositories</b>. Add <code>xmikedanielsx/unifi-doorbell-live</code> as <b>Integration</b> and <code>xmikedanielsx/unifi-doorbell-live-card</code> as <b>Dashboard</b> (Plugin). Download both.<br><b>2.</b> Settings → Dashboards → ⋮ → <b>Resources</b>: add <code>/hacsfiles/unifi-doorbell-live-card/doorbell-live-card.js</code> as a <b>JavaScript module</b> (HACS usually adds it itself).<br><b>3.</b> Add <code>doorbell_live:</code> to <code>configuration.yaml</code> and <b>restart</b> Home Assistant.<br><b>4.</b> Settings → Devices &amp; services → <b>Doorbell Live</b>: choose <b>Simple mode</b>, tap <b>Discover doorbells</b> and pick your doorbell (for example the G6 Pro Entry).<br><b>5.</b> Turn on two-way audio by setting <code>talkback_enabled: true</code> as described by the integration.<br><b>6.</b> Add the card to a dashboard, or import <code>dashboards/doorbell.yaml</code> from the integration (its path is <code>doorbell-main</code>). Copy the card’s settings into the box below.<br><b>7.</b> Test in the <b>Home Assistant Companion app</b>: allow the microphone and hold the talk button while you speak.</div>` +
+          row("Talk card", "paste the settings of the card as lines like <code>type: custom:doorbell-live-card</code> and the other lines it needs, copied from the card in step 6. For settings with several levels use JSON (starting with {). Empty = no talk card", `<textarea data-icf="talk" rows="6" spellcheck="false" placeholder="type: custom:doorbell-live-card&#10;entity: …" style="width:100%;font-family:monospace;font-size:12px">${E(ic.talk || "")}</textarea>`) +
+          (ic.talk ? `<div class="lbl" style="padding:2px 4px 6px;${this._icTalkOn(ic) ? "" : "color:var(--bad)"}">${this._icTalkOn(ic) ? "The talk card is shown " + (ic.full ? "on the Home tile, " : "") + "on the Intercom page and in the big camera." + (window.customElements && customElements.get(String(this._icTalkCfg(ic).type).replace(/^custom:/, "")) ? " Its file is loaded." : " Its file is not loaded yet; Quint tries /hacsfiles/unifi-doorbell-live-card/ when it is first needed.") : "These lines are not understood: the first line must be type: custom:… (or use JSON)."}</div>` : "")) +
         sec("Unlock door", "needs two taps to confirm. Use an entity (lock, switch, button, script…) or a service", act("door", "")) +
         sec("Lock the door again", "used when the door button is tapped while the door stands unlocked. Left empty, a lock entity used above is locked; a cover is closed", act("lock", "")) +
         sec("Speak to the visitor", "quick replies are spoken through the speaker of the intercom with a text-to-speech voice",
