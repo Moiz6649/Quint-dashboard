@@ -53,6 +53,7 @@ const PAUSE_I = ic('<path d="M8 5v14M16 5v14" stroke-width="3"/>');
 const PHONE_I = SV.intercom.i;
 const VIDEO_I = SV.cameras.i;
 const LOCK_I = ic('<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>');
+const LINK_I = ic('<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>');
 const MIC_I = ic('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>');
 const KEY_I = ic('<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.5-1.5"/>');
 const CHEV_I = ic('<path d="M15 5l-7 7 7 7"/>');
@@ -107,7 +108,7 @@ const SEC_BS = ["door", "window", "opening", "garage_door", "lock", "occupancy",
 const OFF = ["off", "unavailable", "unknown", "standby", "closed", "locked", "idle"];
 const KEY = "quint_cfg";
 const KD_MAX = 1000;   /* KNX devices that can be saved (the server keeps the same number) */
-const VER = "1.91.1";
+const VER = "1.91.2";
 const HOLD_MS = 1000;
 // z = how much a tile and its contents are scaled, m = how wide its column is (small sizes keep a little more room so the text still fits)
 const BELL_I = ic('<path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/>');
@@ -4000,6 +4001,7 @@ class QuintDashboard extends HTMLElement {
     const [kind, id, x] = v.split("|"), ic = this._ics().find((x) => x.id === id) || this._icList()[0] || {};
     if (kind === "answer") { if (ic.video && ic.video.a) this._run(ic.video); if (ic.camera) { this._cam = ic.camera; this._camFb = false; return this._draw(true); } return this._toast("Choose the intercom camera in Settings → Intercom"); }
     if (kind === "lock") return this._icLock(ic);
+    if (kind === "link") return this._icLinkGo(ic);
     if (kind === "speak") { if (ic.camera && !this._cam) { this._cam = ic.camera; this._camFb = false; } this._icSay = this._icSay === ic.id ? null : ic.id; return this._draw(true); }
     if (kind === "say") { this._icSayNow(ic, +x); return; }
     if (kind === "video") {
@@ -4035,10 +4037,20 @@ class QuintDashboard extends HTMLElement {
       : snap ? `<div class="cvw" style="cursor:default"><img class="cam" src="${snap}"><span class="cn">${E(this._nm(ic.image))}</span><span class="live">${ring ? "Ringing" : "Snapshot"}</span></div>` : `<div class="cvw" style="cursor:default;font-size:44px">${PHONE_I}</div>`;
     const b = (kind, ico, t, cls) => `<button class="icb ${cls || ""}" data-ic="${kind}|${E(ic.id)}">${ico}<span>${t}</span></button>`;
     const spk = !ic.noSpeak && ic.speaker && ic.tts;
-    const btns = [ring && ic.camera && b("answer", VIDEO_I, "Answer", "ans"), !ic.noVideo && b("video", VIDEO_I, "Video call"), !ic.noAudio && b("audio", PHONE_I, "Audio call"), spk && b("speak", MIC_I, "Speak"), !ic.noDoor && this._icDoorCtl(ic, dr, door)].filter(Boolean);
+    const btns = [ring && ic.camera && b("answer", VIDEO_I, "Answer", "ans"), !ic.noVideo && b("video", VIDEO_I, "Video call"), !ic.noAudio && b("audio", PHONE_I, "Audio call"), spk && b("speak", MIC_I, "Speak"), this._icLinkOk(ic) && b("link", LINK_I, this._icLinkName(ic)), !ic.noDoor && this._icDoorCtl(ic, dr, door)].filter(Boolean);
     const talk = this._icTalkOn(ic) ? `<div class="ictalk" data-lv="ic:${E(ic.id)}:${full ? "h" : big ? "p" : "c"}"></div>` : "";
     const fl = full ? ` icg" data-icfull="1" data-icb="${btns.length}" data-ict="${talk ? 1 : 0}" data-fw="2" style="§IC§` : "";
     return `<div class="bc icm ${ring ? "ringing" : ""} ${big ? "bigic" : ""}${fl}" data-id="b:ic:${E(ic.id)}"><div class="bh" ${this._tileGo("intercom")}><span>${E(this._icName(ic))}</span><span class="bs">${ring ? '<b class="rg">Ringing</b>' : dr ? `<b class="dst ${dr.open ? "open" : "closed"}">Door ${dr.word.toLowerCase()}</b>` : "Ready"}</span></div>${view}${btns.length ? `<div class="icr" style="grid-template-columns:repeat(auto-fit,minmax(${btns.length > 4 ? 76 : 96}px,1fr))">${btns.join("")}</div>` : ""}${talk}</div>`;
+  }
+  /* a link button: opens an address the administrator typed, for example a stream address (rtsps://…) or a web page */
+  _icLinkOk(ic) { return !!(ic && !ic.noLink && /^(https?|rtsps?|rtmps?|sips?|tel|facetime|vlc):/i.test(String(ic.link || "").trim())); }
+  _icLinkName(ic) { return String(ic.linkName || "").trim().slice(0, 24) || "Open link"; }
+  _icLinkGo(ic) {
+    if (!this._icLinkOk(ic)) return this._toast("Set the link in Settings → Intercom");
+    const u = String(ic.link).trim();
+    if (/^https?:/i.test(u)) { window.open(u, "_blank", "noopener"); return; }
+    if (/^(rtsps?|rtmps?|vlc):/i.test(u)) { try { navigator.clipboard.writeText(u); } catch (e) {} this._toast("Opening the stream… the link is also copied"); }
+    const a = document.createElement("a"); a.href = u; a.rel = "noopener"; a.style.display = "none"; document.body.appendChild(a); a.click(); a.remove();
   }
   /* the settings of one intercom, shown in the popup */
   _icForm(ic) {
@@ -4076,6 +4088,11 @@ class QuintDashboard extends HTMLElement {
           row("Intercom speaker", "the media_player of the intercom, for example media_player.intercom_speaker", txt("speaker", "media_player.intercom_speaker")) +
           row("Voice", "a text-to-speech entity, for example tts.piper or tts.home_assistant_cloud", txt("tts", "tts.home_assistant_cloud")) +
           row("Quick replies", "separated by a semicolon. Empty uses four ready-made replies", txt("phr", "Please wait, I am coming.; Leave the parcel at the door."))) +
+        sec("Link button", "a button on the intercom that opens an address: a web page, a stream address such as rtsps://… or a call link. The address is saved on the server and every user who sees the intercom can use the button",
+          row("Link", "rtsps://…, rtsp://…, https://…, sip:… or tel:…", txt("link", "rtsps://10.0.0.1:7441/…")) +
+          row("Button name", "empty: Open link", txt("linkName", "Open link")) +
+          row("Show the button", "", tg(!ic.noLink, 'data-s="icflag|noLink"')) +
+          `<div class="lbl" style="padding:2px 4px 8px">A web address (https) opens in a new tab. A stream address (rtsps, rtsp) cannot be played by a browser: the phone or computer hands it to an app that can, for example VLC, and Quint also copies the address so you can paste it there.</div>`) +
         sec("Audio call", "an entity or service that starts the call, or a link like sip:101@pbx or tel:+974…", act("audio", "")) +
         sec("Video call (optional)", "extra action when Video call is tapped; the big camera always opens", act("video", "")) +
         `<datalist id="ic-ents">${Object.keys(this._h.states).sort().map((i) => `<option value="${E(i)}">`).join("")}</datalist>`;
@@ -4960,7 +4977,7 @@ class QuintDashboard extends HTMLElement {
     if (this._camId !== id) { this._camId = id; this._camSince = Date.now(); }
     const ic = this._icList().find((x) => x.camera === id) || {}, armed = this._arm === "door:" + ic.id;
     const spk = !ic.noSpeak && ic.speaker && ic.tts, dr = this._icDoor(ic), talkD = ic.id && this._icTalkOn(ic) ? `<div class="ictalk" data-lv="ic:${E(ic.id)}:d"></div>` : "";
-    const vb = [!ic.noAudio && ic.audio && ic.audio.a && `<button class="icb" data-ic="audio|${E(ic.id || "")}">${PHONE_I}<span>Talk</span></button>`, spk && `<button class="icb ${this._icSay === ic.id ? "armed" : ""}" data-ic="speak|${E(ic.id || "")}">${MIC_I}<span>Speak</span></button>`, !ic.noDoor && this._icDoorCtl(ic, dr, armed)].filter(Boolean);
+    const vb = [this._icLinkOk(ic) && `<button class="icb" data-ic="link|${E(ic.id || "")}">${LINK_I}<span>${E(this._icLinkName(ic))}</span></button>`, !ic.noAudio && ic.audio && ic.audio.a && `<button class="icb" data-ic="audio|${E(ic.id || "")}">${PHONE_I}<span>Talk</span></button>`, spk && `<button class="icb ${this._icSay === ic.id ? "armed" : ""}" data-ic="speak|${E(ic.id || "")}">${MIC_I}<span>Speak</span></button>`, !ic.noDoor && this._icDoorCtl(ic, dr, armed)].filter(Boolean);
     const say = ic.id && spk && this._icSay === ic.id ? `<div class="vsay">${this._icPhrases(ic).map((t, i) => `<button class="icb" data-ic="say|${E(ic.id)}|${i}">${E(t)}</button>`).join("")}</div>` : "";
     const ictl = ic.id && (vb.length || talkD) ? `${say}${vb.length ? `<div class="vic">${vb.join("")}${dr ? `<span class="dst ${dr.open ? "open" : "closed"}" style="align-self:center">Door ${dr.word.toLowerCase()}</span>` : ""}</div>` : ""}${talkD}` : "";
     const arrows = cams.length > 1 ? `<button class="ib" data-cam="prev">‹</button><button class="ib" data-cam="next">›</button>` : "";
