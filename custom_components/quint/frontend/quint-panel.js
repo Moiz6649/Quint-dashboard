@@ -108,7 +108,7 @@ const SEC_BS = ["door", "window", "opening", "garage_door", "lock", "occupancy",
 const OFF = ["off", "unavailable", "unknown", "standby", "closed", "locked", "idle"];
 const KEY = "quint_cfg";
 const KD_MAX = 1000;   /* KNX devices that can be saved (the server keeps the same number) */
-const VER = "1.91.2";
+const VER = "1.92.0";
 const HOLD_MS = 1000;
 // z = how much a tile and its contents are scaled, m = how wide its column is (small sizes keep a little more room so the text still fits)
 const BELL_I = ic('<path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/>');
@@ -513,7 +513,7 @@ ha-icon{--mdc-icon-size:24px;display:inline-flex}.tpl{cursor:pointer;min-height:
 .rg{color:var(--ok);font-weight:700;animation:blink 1s steps(2) infinite}@keyframes blink{50%{opacity:.35}}
 .bc.icm .cvw{min-height:150px}
 .bigic .cvw{min-height:340px}
-.almr{display:flex;gap:10px;margin-top:14px}.almr button{flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;padding:16px 8px;border-radius:16px;background:rgba(255,255,255,.06);border:1px solid var(--bd);color:#eef2fa;font-size:13px;cursor:pointer;min-width:0}.almr button i{font-style:normal;display:flex}.almr button i svg{width:22px;height:22px}.almr button.on{background:#e8c98a;color:#141c2e;font-weight:600}.almr button:disabled{opacity:.5;cursor:default}.icdlg{max-height:92vh;overflow:auto}.icdlg>.btns:last-child{position:sticky;bottom:-1px;background:#141c2e;padding:12px 0 4px;margin-top:12px;z-index:2}.icm.icg{display:flex;flex-direction:column;min-width:0;overflow:hidden}.icg .cvw{flex:1 1 auto;min-height:140px;aspect-ratio:auto}.icg .icr{flex:none}.ictalk{padding:8px 0 0}.ictk{font-size:12px;opacity:.8;padding:6px 2px}.pic{margin:0 0 12px}.pic .icm{display:block}.vic{display:flex;gap:10px;justify-content:center;padding:0 20px 6px}.vic .icb{flex-direction:row;gap:8px;padding:11px 20px;font-size:13px}
+.almr{display:flex;gap:10px;margin-top:14px}.almr button{flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;padding:16px 8px;border-radius:16px;background:rgba(255,255,255,.06);border:1px solid var(--bd);color:#eef2fa;font-size:13px;cursor:pointer;min-width:0}.almr button i{font-style:normal;display:flex}.almr button i svg{width:22px;height:22px}.almr button.on{background:#e8c98a;color:#141c2e;font-weight:600}.almr button:disabled{opacity:.5;cursor:default}.g2f{width:100%;height:min(62vh,520px);border:0;border-radius:12px;background:#000;display:block}.icdlg{max-height:92vh;overflow:auto}.icdlg>.btns:last-child{position:sticky;bottom:-1px;background:#141c2e;padding:12px 0 4px;margin-top:12px;z-index:2}.icm.icg{display:flex;flex-direction:column;min-width:0;overflow:hidden}.icg .cvw{flex:1 1 auto;min-height:140px;aspect-ratio:auto}.icg .icr{flex:none}.ictalk{padding:8px 0 0}.ictk{font-size:12px;opacity:.8;padding:6px 2px}.pic{margin:0 0 12px}.pic .icm{display:block}.vic{display:flex;gap:10px;justify-content:center;padding:0 20px 6px}.vic .icb{flex-direction:row;gap:8px;padding:11px 20px;font-size:13px}
 /* ===== scenes ===== */
 .capr{display:flex;justify-content:space-between;align-items:center}
 .caps{display:flex;gap:6px}
@@ -1558,6 +1558,8 @@ class QuintDashboard extends HTMLElement {
       }
       this._spOpen = false; this._spD = null; this._save(true); this._syncTpl(); this._toast("Saved");
     }
+    else if (a === "g2close") { this._g2Open = null; }
+    else if (a === "g2tab") { const ic = this._ics().find((x) => x.id === v); if (ic && this._icG2Ok(ic)) window.open(this._g2Url(ic), "_blank", "noopener"); return; }
     else if (a === "icadd") { this._icDraft = { id: "ic" + Date.now().toString(36) }; this._icIdx = -1; this._icOpen = true; }
     else if (a === "icedit") { const x = this._ics()[+v]; if (!x) return; this._icDraft = JSON.parse(JSON.stringify(x)); this._icIdx = +v; this._icOpen = true; }
     else if (a === "icclose") { this._icOpen = false; this._icDraft = null; }
@@ -2814,9 +2816,9 @@ class QuintDashboard extends HTMLElement {
     window.addEventListener("popstate", this._pop);
   }
   _hOff() { this._hOn = false; clearTimeout(this._exT); if (this._pop) window.removeEventListener("popstate", this._pop); this._pop = null; }
-  _ov() { return !!(this._cam || this._more || this._pers || this._nc || this._dlg || this._sd || this._dsh || this._kdOpen || this._kdImp || this._gpOpen || this._icOpen || this._spOpen); }
+  _ov() { return !!(this._cam || this._more || this._pers || this._nc || this._dlg || this._sd || this._dsh || this._kdOpen || this._kdImp || this._gpOpen || this._icOpen || this._spOpen || this._g2Open); }
   _ovClose() {
-    if (this._cam) { this._cam = null; this._camFb = false; } else if (this._more) this._more = false; else if (this._pers) this._pers = false; else if (this._nc) this._nc = false; else if (this._sd) this._sd = null; else if (this._dlg) this._dlg = null; else if (this._dsh) this._dsh = null; else if (this._kdOpen) this._kdOpen = false; else if (this._kdImp) this._kdImp = null; else if (this._gpOpen) this._gpOpen = false; else if (this._icOpen) { this._icOpen = false; this._icDraft = null; } else if (this._spOpen) { this._spOpen = false; this._spD = null; }
+    if (this._cam) { this._cam = null; this._camFb = false; } else if (this._more) this._more = false; else if (this._pers) this._pers = false; else if (this._nc) this._nc = false; else if (this._sd) this._sd = null; else if (this._dlg) this._dlg = null; else if (this._dsh) this._dsh = null; else if (this._kdOpen) this._kdOpen = false; else if (this._kdImp) this._kdImp = null; else if (this._gpOpen) this._gpOpen = false; else if (this._icOpen) { this._icOpen = false; this._icDraft = null; } else if (this._spOpen) { this._spOpen = false; this._spD = null; } else if (this._g2Open) this._g2Open = null;
     this._draw(true);
   }
   _leave() { this._hOff(); try { history.back(); } catch (e) {} }
@@ -2838,7 +2840,7 @@ class QuintDashboard extends HTMLElement {
   _click(e) {
     if (this._mv && this._mv.carry) return this._carryClick(e);
     if (this._sup && Date.now() < this._sup) return;
-    const t = e.composedPath().find((n) => n.dataset && (n.dataset.go || n.dataset.kx || n.dataset.kd || n.dataset.kdov || n.dataset.gpov || n.dataset.spov || n.dataset.icov || n.dataset.grp || n.dataset.sa || n.dataset.sp || n.dataset.sx || n.dataset.ab || n.dataset.more || n.dataset.md || n.dataset.dsh || n.dataset.act || n.dataset.tog || n.dataset.cc || n.dataset.tpl || n.dataset.s || n.dataset.cam || n.dataset.sc !== undefined || n.dataset.ic || n.dataset.pers || n.dataset.h3d || n.dataset.pic || n.dataset.pin || n.dataset.more || n.dataset.ntf || n.dataset.pb || n.dataset.pick || n.dataset.rimgb || n.dataset.um || n.dataset.out));
+    const t = e.composedPath().find((n) => n.dataset && (n.dataset.go || n.dataset.kx || n.dataset.kd || n.dataset.kdov || n.dataset.gpov || n.dataset.g2ov || n.dataset.spov || n.dataset.icov || n.dataset.grp || n.dataset.sa || n.dataset.sp || n.dataset.sx || n.dataset.ab || n.dataset.more || n.dataset.md || n.dataset.dsh || n.dataset.act || n.dataset.tog || n.dataset.cc || n.dataset.tpl || n.dataset.s || n.dataset.cam || n.dataset.sc !== undefined || n.dataset.ic || n.dataset.pers || n.dataset.h3d || n.dataset.pic || n.dataset.pin || n.dataset.more || n.dataset.ntf || n.dataset.pb || n.dataset.pick || n.dataset.rimgb || n.dataset.um || n.dataset.out));
     if (!t) return;
     const d = t.dataset;
     if (d.grp) { const i = d.grp.indexOf("|"); return this._grpDo(d.grp.slice(0, i), d.grp.slice(i + 1)); }
@@ -2849,6 +2851,7 @@ class QuintDashboard extends HTMLElement {
     if (d.ab) return this._abKey(d.ab);
     if (d.more && d.more.includes(".")) return this._moreInfo(d.more);   // an entity id has a dot; "open", "close" and "bg" belong to the menu
     if (d.kx) { const [id, fn, ...v] = d.kx.split("|"); return this._kxSet(id, fn, v.join("|")); }
+    if (d.g2ov) { if (d.g2ov === "bg" && e.composedPath()[0] !== t) return; this._g2Open = null; return this._draw(true); }
     if (d.spov) { if (d.spov === "bg" && e.composedPath()[0] !== t) return; this._spOpen = false; this._spD = null; return this._draw(true); }
     if (d.icov) { if (d.icov === "bg" && e.composedPath()[0] !== t) return; this._icOpen = false; this._icDraft = null; return this._draw(true); }
     if (d.gpov) { if (d.gpov === "bg" && e.composedPath()[0] !== t) return; this._gpOpen = false; return this._draw(true); }
@@ -4002,6 +4005,7 @@ class QuintDashboard extends HTMLElement {
     if (kind === "answer") { if (ic.video && ic.video.a) this._run(ic.video); if (ic.camera) { this._cam = ic.camera; this._camFb = false; return this._draw(true); } return this._toast("Choose the intercom camera in Settings → Intercom"); }
     if (kind === "lock") return this._icLock(ic);
     if (kind === "link") return this._icLinkGo(ic);
+    if (kind === "g2") { if (!this._icG2Ok(ic)) return this._toast("Set the go2rtc address and stream in Settings → Intercom"); this._g2Open = ic.id; this._cam = null; return this._draw(true); }
     if (kind === "speak") { if (ic.camera && !this._cam) { this._cam = ic.camera; this._camFb = false; } this._icSay = this._icSay === ic.id ? null : ic.id; return this._draw(true); }
     if (kind === "say") { this._icSayNow(ic, +x); return; }
     if (kind === "video") {
@@ -4037,10 +4041,22 @@ class QuintDashboard extends HTMLElement {
       : snap ? `<div class="cvw" style="cursor:default"><img class="cam" src="${snap}"><span class="cn">${E(this._nm(ic.image))}</span><span class="live">${ring ? "Ringing" : "Snapshot"}</span></div>` : `<div class="cvw" style="cursor:default;font-size:44px">${PHONE_I}</div>`;
     const b = (kind, ico, t, cls) => `<button class="icb ${cls || ""}" data-ic="${kind}|${E(ic.id)}">${ico}<span>${t}</span></button>`;
     const spk = !ic.noSpeak && ic.speaker && ic.tts;
-    const btns = [ring && ic.camera && b("answer", VIDEO_I, "Answer", "ans"), !ic.noVideo && b("video", VIDEO_I, "Video call"), !ic.noAudio && b("audio", PHONE_I, "Audio call"), spk && b("speak", MIC_I, "Speak"), this._icLinkOk(ic) && b("link", LINK_I, this._icLinkName(ic)), !ic.noDoor && this._icDoorCtl(ic, dr, door)].filter(Boolean);
+    const btns = [ring && ic.camera && b("answer", VIDEO_I, "Answer", "ans"), !ic.noVideo && b("video", VIDEO_I, "Video call"), !ic.noAudio && b("audio", PHONE_I, "Audio call"), spk && b("speak", MIC_I, "Speak"), this._icG2Ok(ic) && b("g2", MIC_I, "Talk"), this._icLinkOk(ic) && b("link", LINK_I, this._icLinkName(ic)), !ic.noDoor && this._icDoorCtl(ic, dr, door)].filter(Boolean);
     const talk = this._icTalkOn(ic) ? `<div class="ictalk" data-lv="ic:${E(ic.id)}:${full ? "h" : big ? "p" : "c"}"></div>` : "";
     const fl = full ? ` icg" data-icfull="1" data-icb="${btns.length}" data-ict="${talk ? 1 : 0}" data-fw="2" style="§IC§` : "";
     return `<div class="bc icm ${ring ? "ringing" : ""} ${big ? "bigic" : ""}${fl}" data-id="b:ic:${E(ic.id)}"><div class="bh" ${this._tileGo("intercom")}><span>${E(this._icName(ic))}</span><span class="bs">${ring ? '<b class="rg">Ringing</b>' : dr ? `<b class="dst ${dr.open ? "open" : "closed"}">Door ${dr.word.toLowerCase()}</b>` : "Ready"}</span></div>${view}${btns.length ? `<div class="icr" style="grid-template-columns:repeat(auto-fit,minmax(${btns.length > 4 ? 76 : 96}px,1fr))">${btns.join("")}</div>` : ""}${talk}</div>`;
+  }
+  /* two-way talk with go2rtc: its own web page (video, sound and the microphone of this device) is opened in a popup */
+  _icG2Base(ic) { const m = /^(https?:\/\/[^\s/?#]+)/i.exec(String((ic && ic.g2url) || "").trim()); return m ? m[1] : ""; }
+  _icG2Ok(ic) { return !!(ic && this._icG2Base(ic) && String(ic.g2src || "").trim()); }
+  _g2Url(ic) { return this._icG2Base(ic) + "/webrtc.html?src=" + encodeURIComponent(String(ic.g2src).trim()) + "&media=video+audio+microphone"; }
+  _g2Sheet() {
+    if (!this._g2Open) return "";
+    const ic = this._ics().find((x) => x.id === this._g2Open); if (!ic || !this._icG2Ok(ic)) return "";
+    const E = (t) => this._esc(t), u = this._g2Url(ic), mixed = location.protocol === "https:" && /^http:/i.test(u);
+    const body = mixed ? `<div class="lbl" style="padding:14px 4px">This page is opened with https, so the browser blocks the go2rtc page (it is http). Open go2rtc with https and put that address in Settings → Intercom, or open it in a new tab. The microphone only works on https.</div>`
+      : `<iframe class="g2f" src="${E(u)}" allow="microphone; camera; autoplay" referrerpolicy="no-referrer" title="${E(this._icName(ic))}"></iframe><div class="lbl" style="padding:8px 4px 0">Press the microphone button in the picture, allow the microphone, and speak. Release or press it again to stop.</div>`;
+    return `<div class="ov" data-g2ov="bg"><div class="dlg kdlg icdlg"><div class="shd"><span>Talk · ${E(this._icName(ic))}</span><small>two-way talk through go2rtc</small></div>${body}<div class="btns" style="justify-content:flex-end;margin-top:12px"><button data-s="g2tab|${E(ic.id)}">Open in a new tab</button><button class="pri" data-s="g2close|1">Close</button></div></div></div>`;
   }
   /* a link button: opens an address the administrator typed, for example a stream address (rtsps://…) or a web page */
   _icLinkOk(ic) { return !!(ic && !ic.noLink && /^(https?|rtsps?|rtmps?|sips?|tel|facetime|vlc):/i.test(String(ic.link || "").trim())); }
@@ -4088,6 +4104,10 @@ class QuintDashboard extends HTMLElement {
           row("Intercom speaker", "the media_player of the intercom, for example media_player.intercom_speaker", txt("speaker", "media_player.intercom_speaker")) +
           row("Voice", "a text-to-speech entity, for example tts.piper or tts.home_assistant_cloud", txt("tts", "tts.home_assistant_cloud")) +
           row("Quick replies", "separated by a semicolon. Empty uses four ready-made replies", txt("phr", "Please wait, I am coming.; Leave the parcel at the door."))) +
+        sec("Two-way talk with go2rtc", "see and hear the visitor and speak to them with your own voice from this device. go2rtc is a free program that turns the stream of your door station into a WebRTC page with a microphone button",
+          row("go2rtc address", "where go2rtc runs, with http:// or https:// and its port, for example https://go2rtc.example.com:1984", txt("g2url", "https://192.168.1.10:1984")) +
+          row("Stream name", "the name under streams: in the go2rtc.yaml file", txt("g2src", "front_door")) +
+          `<div class="lbl" style="padding:2px 4px 8px"><b>1.</b> Install go2rtc (the add-on from <code>github.com/AlexxIT/hassio-addons</code>, or Docker image <code>alexxit/go2rtc</code>). It listens on port 1984.<br><b>2.</b> In its <code>go2rtc.yaml</code> add the stream of your door station. For UniFi use <code>rtspx://</code> and leave out <code>?enableSrtp</code>:<br><code>streams:</code><br><code>&nbsp;&nbsp;front_door: rtspx://CONSOLE-IP:7441/STREAM-KEY</code><br><b>3.</b> Open <code>http://GO2RTC-IP:1984</code>, press Links next to the stream and open the WebRTC page with <code>video+audio+microphone</code>. Check that you hear the door and that the door hears you.<br><b>4.</b> The browser only allows the microphone on an https page, so go2rtc needs an https address (a reverse proxy, or the TLS setting of go2rtc). Put that address above.<br><b>5.</b> A Talk button now opens that page in a popup. Whether the door station accepts voice over the stream depends on the device: if step 3 does not work, it will not work here either.</div>`) +
         sec("Link button", "a button on the intercom that opens an address: a web page, a stream address such as rtsps://… or a call link. The address is saved on the server and every user who sees the intercom can use the button",
           row("Link", "rtsps://…, rtsp://…, https://…, sip:… or tel:…", txt("link", "rtsps://10.0.0.1:7441/…")) +
           row("Button name", "empty: Open link", txt("linkName", "Open link")) +
@@ -4977,7 +4997,7 @@ class QuintDashboard extends HTMLElement {
     if (this._camId !== id) { this._camId = id; this._camSince = Date.now(); }
     const ic = this._icList().find((x) => x.camera === id) || {}, armed = this._arm === "door:" + ic.id;
     const spk = !ic.noSpeak && ic.speaker && ic.tts, dr = this._icDoor(ic), talkD = ic.id && this._icTalkOn(ic) ? `<div class="ictalk" data-lv="ic:${E(ic.id)}:d"></div>` : "";
-    const vb = [this._icLinkOk(ic) && `<button class="icb" data-ic="link|${E(ic.id || "")}">${LINK_I}<span>${E(this._icLinkName(ic))}</span></button>`, !ic.noAudio && ic.audio && ic.audio.a && `<button class="icb" data-ic="audio|${E(ic.id || "")}">${PHONE_I}<span>Talk</span></button>`, spk && `<button class="icb ${this._icSay === ic.id ? "armed" : ""}" data-ic="speak|${E(ic.id || "")}">${MIC_I}<span>Speak</span></button>`, !ic.noDoor && this._icDoorCtl(ic, dr, armed)].filter(Boolean);
+    const vb = [this._icG2Ok(ic) && `<button class="icb" data-ic="g2|${E(ic.id || "")}">${MIC_I}<span>Talk</span></button>`, this._icLinkOk(ic) && `<button class="icb" data-ic="link|${E(ic.id || "")}">${LINK_I}<span>${E(this._icLinkName(ic))}</span></button>`, !ic.noAudio && ic.audio && ic.audio.a && `<button class="icb" data-ic="audio|${E(ic.id || "")}">${PHONE_I}<span>Talk</span></button>`, spk && `<button class="icb ${this._icSay === ic.id ? "armed" : ""}" data-ic="speak|${E(ic.id || "")}">${MIC_I}<span>Speak</span></button>`, !ic.noDoor && this._icDoorCtl(ic, dr, armed)].filter(Boolean);
     const say = ic.id && spk && this._icSay === ic.id ? `<div class="vsay">${this._icPhrases(ic).map((t, i) => `<button class="icb" data-ic="say|${E(ic.id)}|${i}">${E(t)}</button>`).join("")}</div>` : "";
     const ictl = ic.id && (vb.length || talkD) ? `${say}${vb.length ? `<div class="vic">${vb.join("")}${dr ? `<span class="dst ${dr.open ? "open" : "closed"}" style="align-self:center">Door ${dr.word.toLowerCase()}</span>` : ""}</div>` : ""}${talkD}` : "";
     const arrows = cams.length > 1 ? `<button class="ib" data-cam="prev">‹</button><button class="ib" data-cam="next">›</button>` : "";
@@ -6106,7 +6126,7 @@ class QuintDashboard extends HTMLElement {
     const cr = this._credit(), adm = this._admin();
     const sy = this.scrollTop;
     const vk = JSON.stringify(V), changed = this._vk !== vk;
-    const html = `<div class="bgl"><i></i></div><div class="app${p === "h3edit" ? " ed" : ""}${p === "home" && this._h3dImm() ? " imm" : ""}${p === "home" && this._h3dPImm() ? " pim" : ""}">${phone ? pbar : `<button class="gb nbell tbell" data-ntf="open" title="Notifications">${BELL_I}${this._nList().some((x) => !x.read) ? `<span class="nbd">${this._nList().filter((x) => !x.read).length > 9 ? "9+" : this._nList().filter((x) => !x.read).length}</span>` : ""}</button>`}<main class="${changed ? "anim" : ""}">${body}</main>${phone ? "" : `<nav><div class="tabs2">${tabs}</div><div class="nr">${cr ? `<span class="cr">${cr}</span>` : ""}<button class="gb" data-pers="open" title="Background">${PALETTE_I}</button><button class="gb" data-go='{"p":"settings"}' title="Settings">${GEAR_I}</button></div></nav>`}</div>${more}${this._dialog()}${this._secPad()}${this._secAddDlg()}${this._abDlg()}${this._scDialog()}${this._persDialog()}${this._devSheet()}${this._kdSheet()}${this._gpSheet()}${this._icSheet()}${this._spSheet()}${this._ntfPanel()}${this._camView()}`;
+    const html = `<div class="bgl"><i></i></div><div class="app${p === "h3edit" ? " ed" : ""}${p === "home" && this._h3dImm() ? " imm" : ""}${p === "home" && this._h3dPImm() ? " pim" : ""}">${phone ? pbar : `<button class="gb nbell tbell" data-ntf="open" title="Notifications">${BELL_I}${this._nList().some((x) => !x.read) ? `<span class="nbd">${this._nList().filter((x) => !x.read).length > 9 ? "9+" : this._nList().filter((x) => !x.read).length}</span>` : ""}</button>`}<main class="${changed ? "anim" : ""}">${body}</main>${phone ? "" : `<nav><div class="tabs2">${tabs}</div><div class="nr">${cr ? `<span class="cr">${cr}</span>` : ""}<button class="gb" data-pers="open" title="Background">${PALETTE_I}</button><button class="gb" data-go='{"p":"settings"}' title="Settings">${GEAR_I}</button></div></nav>`}</div>${more}${this._dialog()}${this._secPad()}${this._secAddDlg()}${this._abDlg()}${this._scDialog()}${this._persDialog()}${this._devSheet()}${this._kdSheet()}${this._gpSheet()}${this._icSheet()}${this._spSheet()}${this._g2Sheet()}${this._ntfPanel()}${this._camView()}`;
     if (html === this._last) { Object.values(this._lvc || {}).forEach((e) => (e.hass = this._h)); Object.values(this._h3el || {}).forEach((e) => (e.hass = this._h)); if (this._h3panel) this._h3panel.hass = this._h; if (this._h3dNeedsFit()) this._mountLv(); return; }
     this._last = html; this._vk = vk;
     const tpl = document.createElement("template");
