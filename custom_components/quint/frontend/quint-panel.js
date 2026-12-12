@@ -107,7 +107,7 @@ const SEC_BS = ["door", "window", "opening", "garage_door", "lock", "occupancy",
 const OFF = ["off", "unavailable", "unknown", "standby", "closed", "locked", "idle"];
 const KEY = "quint_cfg";
 const KD_MAX = 1000;   /* KNX devices that can be saved (the server keeps the same number) */
-const VER = "1.91.0";
+const VER = "1.91.1";
 const HOLD_MS = 1000;
 // z = how much a tile and its contents are scaled, m = how wide its column is (small sizes keep a little more room so the text still fits)
 const BELL_I = ic('<path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/>');
@@ -512,7 +512,7 @@ ha-icon{--mdc-icon-size:24px;display:inline-flex}.tpl{cursor:pointer;min-height:
 .rg{color:var(--ok);font-weight:700;animation:blink 1s steps(2) infinite}@keyframes blink{50%{opacity:.35}}
 .bc.icm .cvw{min-height:150px}
 .bigic .cvw{min-height:340px}
-.icdlg{max-height:92vh;overflow:auto}.icdlg>.btns:last-child{position:sticky;bottom:-1px;background:#141c2e;padding:12px 0 4px;margin-top:12px;z-index:2}.icm.icg{display:flex;flex-direction:column;min-width:0;overflow:hidden}.icg .cvw{flex:1 1 auto;min-height:140px;aspect-ratio:auto}.icg .icr{flex:none}.ictalk{padding:8px 0 0}.ictk{font-size:12px;opacity:.8;padding:6px 2px}.pic{margin:0 0 12px}.pic .icm{display:block}.vic{display:flex;gap:10px;justify-content:center;padding:0 20px 6px}.vic .icb{flex-direction:row;gap:8px;padding:11px 20px;font-size:13px}
+.almr{display:flex;gap:10px;margin-top:14px}.almr button{flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;padding:16px 8px;border-radius:16px;background:rgba(255,255,255,.06);border:1px solid var(--bd);color:#eef2fa;font-size:13px;cursor:pointer;min-width:0}.almr button i{font-style:normal;display:flex}.almr button i svg{width:22px;height:22px}.almr button.on{background:#e8c98a;color:#141c2e;font-weight:600}.almr button:disabled{opacity:.5;cursor:default}.icdlg{max-height:92vh;overflow:auto}.icdlg>.btns:last-child{position:sticky;bottom:-1px;background:#141c2e;padding:12px 0 4px;margin-top:12px;z-index:2}.icm.icg{display:flex;flex-direction:column;min-width:0;overflow:hidden}.icg .cvw{flex:1 1 auto;min-height:140px;aspect-ratio:auto}.icg .icr{flex:none}.ictalk{padding:8px 0 0}.ictk{font-size:12px;opacity:.8;padding:6px 2px}.pic{margin:0 0 12px}.pic .icm{display:block}.vic{display:flex;gap:10px;justify-content:center;padding:0 20px 6px}.vic .icb{flex-direction:row;gap:8px;padding:11px 20px;font-size:13px}
 /* ===== scenes ===== */
 .capr{display:flex;justify-content:space-between;align-items:center}
 .caps{display:flex;gap:6px}
@@ -1519,9 +1519,12 @@ class QuintDashboard extends HTMLElement {
     else if (a === "auto") { const l = new Set(c.autos || []); l.has(v) ? l.delete(v) : l.add(v); c.autos = [...l]; }
     else if (a === "autoclear") c.autos = [];
     else if (a === "spadd") { const pre = this._secPresets()[0][2]; this._spD = { k: "card", i: -1, name: "", page: true, home: false, parts: { ...pre }, recent: 5, extra: [] }; this._spDom = ""; this._spOpen = true; }
+    else if (a === "spaddal") { this._spD = { k: "alarm", i: -1, name: "", panel: this._secPanelAuto(), modes: this._secModes().map((m) => m[0]), page: true, home: false }; this._spOpen = true; }
+    else if (a === "spm") { const w = this._spD; if (w && w.modes) w.modes = w.modes.includes(v) ? w.modes.filter((x) => x !== v) : [...w.modes, v]; this._last = null; }
     else if (a === "spedit") {
       const o = this._secOpts();
       if (v === "main") this._spD = { k: "main", i: -1, name: o.title, page: o.page, home: this._spHome("main") >= 0, parts: { ...o.show }, recent: o.recent, extra: [] };
+      else if (((c.custom.security || [])[+v] || {}).kind === "alarm") { const it = c.custom.security[+v]; this._spD = { k: "alarm", i: +v, uid: it.uid, name: it.name || "", panel: it.panel || "", modes: Array.isArray(it.modes) ? it.modes.slice() : this._secModes().map((m) => m[0]), page: !it.off, home: this._spHome(it.uid) >= 0 }; }
       else { const it = (c.custom.security || [])[+v]; if (!it) return; this._spD = { k: "card", i: +v, uid: it.uid, name: it.name || "", page: !it.off, home: this._spHome(it.uid) >= 0, parts: { ...o.show, ...(it.parts || {}) }, recent: 5, extra: (it.extra || []).slice() }; }
       this._spDom = ""; this._spOpen = true;
     }
@@ -1536,8 +1539,15 @@ class QuintDashboard extends HTMLElement {
     else if (a === "spdel") { const l = c.custom.security || [], it = l[+v]; if (!it) return; this._spSetHome(it.uid, false); l.splice(+v, 1); this._spOpen = false; this._spD = null; this._save(true); this._syncTpl(); }
     else if (a === "spsave") {
       const w = this._spD; if (!w) return;
-      if (!Object.values(w.parts).some(Boolean)) return this._toast("Choose at least one thing for the card to show");
       const nm = String(w.name || "").replace(/[<>&"'\\]/g, "").trim().slice(0, 30);
+      if (w.k === "alarm") {
+        if (!w.panel || !this._h.states[w.panel]) return this._toast("Choose the alarm panel");
+        const l = (c.custom.security = c.custom.security || []); let it = w.i >= 0 ? l[w.i] : null;
+        if (!it) { it = { type: "security", kind: "alarm", uid: this._uid() }; l.push(it); }
+        it.name = nm; it.panel = w.panel; it.modes = w.modes.slice(); if (w.page) delete it.off; else it.off = true;
+        this._spSetHome(it.uid, w.home); this._spOpen = false; this._spD = null; this._save(true); this._syncTpl(); return this._toast("Saved");
+      }
+      if (!Object.values(w.parts).some(Boolean)) return this._toast("Choose at least one thing for the card to show");
       if (w.k === "main") { c.sec = { ...(c.sec || {}), title: nm || "Security", page: !!w.page, show: { ...w.parts }, recent: w.recent }; this._spSetHome("main", w.home); }
       else {
         const l = (c.custom.security = c.custom.security || []); let it = w.i >= 0 ? l[w.i] : null;
@@ -2521,6 +2531,7 @@ class QuintDashboard extends HTMLElement {
   _secWhen(i) { const lc = this._h.states[i] && this._h.states[i].last_changed, d = lc ? new Date(lc) : null; if (!d || isNaN(d)) return ""; const t = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }); return d.toDateString() === new Date().toDateString() ? t : d.toLocaleDateString([], { day: "numeric", month: "short" }) + " " + t; }
   _secCard(it) {
     if (it && it.link) { it = it.link === "main" ? null : this._secCardOf(it.link); }
+    if (it && it.kind === "alarm") return this._secAlarm(it);
     const E = (x) => this._esc(x), S = this._h.states, o = this._secOpts(), adm = this._admin(), can = !o.adminOnly || adm;
     const show = { ...o.show, ...((it && it.parts) || {}) }, ids = this._secIds(it), nm = (i) => o.names[i] || S[i].attributes.friendly_name || i, grp = {};
     ids.forEach((i) => { (grp[this._secGroup(i)] = grp[this._secGroup(i)] || []).push(i); });
@@ -2554,6 +2565,14 @@ class QuintDashboard extends HTMLElement {
     const w = this._spD; if (!this._spOpen || !w) return "";
     const E = (t) => this._esc(t), S = this._h.states, o = this._secOpts();
     const tg = (on, a) => `<button class="sw ${on ? "on" : ""}" ${a}></button>`, row = (l, sub, ctl) => `<div class="srow"><div class="sl"><div class="sn">${l}</div>${sub ? `<div class="ss">${sub}</div>` : ""}</div><div class="sc">${ctl}</div></div>`;
+    if (w.k === "alarm") {
+      const pl = this._secPanels(), one = (k, n) => row(n, "", tg(w.modes.includes(k), `data-s="spm|${k}"`));
+      const h2 = row("Name", "shown at the top of the card", `<input type="text" data-spn="name" value="${E(w.name || "")}" placeholder="Alarm manager" style="width:200px" maxlength="30">`) +
+        row("Alarm panel", "the alarm_control_panel to control, for example the Alarm Manager of UniFi Protect", `<select data-spn="panel" style="width:230px"><option value="">(choose)</option>${pl.map((i) => `<option value="${E(i)}" ${w.panel === i ? "selected" : ""}>${E((S[i].attributes.friendly_name || i) + " · " + i)}</option>`).join("")}</select>`) +
+        `<div class="srow" style="grid-template-columns:minmax(0,1fr)"><div class="sn" style="margin-bottom:2px">Modes to choose from</div><div class="ss">Disarmed is always there. Only the modes the panel supports are shown on the card (the UniFi Alarm Manager has Away)</div></div>` + this._secModes().map(([k, n]) => one(k, n)).join("") +
+        row("Show on the Security page", "", tg(w.page, 'data-s="spg|1"')) + row("Show on the Home page", "a tile on the Home page with the same buttons", tg(w.home, 'data-s="sph|1"'));
+      return `<div class="ov" data-spov="bg"><div class="dlg kdlg icdlg"><div class="shd"><span>${w.i >= 0 ? "Edit alarm manager" : "Add an alarm manager"}</span><small>press Save when you are done</small></div>${h2}<div class="btns" style="justify-content:flex-end;margin-top:12px">${w.i >= 0 ? `<button data-s="spdel|${w.i}">Delete</button>` : ""}<button data-s="spclose|1">Cancel</button><button class="pri" data-s="spsave|1">Save</button></div></div></div>`;
+    }
     let h = row("Name", "shown at the top of the card", `<input type="text" data-spn="name" value="${E(w.name || "")}" placeholder="${w.k === "main" ? "Security" : "Doors and windows"}" style="width:200px" maxlength="30">`) +
       row("Show on the Security page", "off: the card is hidden from the Security page", tg(w.page, 'data-s="spg|1"')) +
       row("Show on the Home page", "a tile on the Home page that shows this card", tg(w.home, 'data-s="sph|1"')) +
@@ -2570,6 +2589,21 @@ class QuintDashboard extends HTMLElement {
   _spSetHome(link, on) {
     const l = (this._c.custom.home = this._c.custom.home || []), i = this._spHome(link);
     if (on && i < 0) l.push({ type: "security", uid: this._uid(), link }); else if (!on && i >= 0) l.splice(i, 1);
+  }
+  /* an alarm manager card: one alarm panel (for example the UniFi Protect Alarm Manager) with big buttons to pick the mode: Disarmed, Away, Home, Night… */
+  _secPanels() { return Object.keys(this._h.states).filter((i) => i.startsWith("alarm_control_panel.")); }
+  _secPanelAuto() { const l = this._secPanels(); return l.find((i) => /alarm.?manager/i.test(i + " " + (this._h.states[i].attributes.friendly_name || ""))) || l[0] || ""; }
+  _secAlarm(it) {
+    const E = (x) => this._esc(x), S = this._h.states, o = this._secOpts(), adm = this._admin(), can = !o.adminOnly || adm;
+    const id = it.panel && S[it.panel] ? it.panel : this._secPanelAuto(), st = id ? S[id] : null;
+    const nm = it.name || (st && st.attributes.friendly_name) || "Alarm";
+    if (!st) return `<div class="card sc ok" data-id="sec:${E(it.uid || "alarm")}"><div class="sch0"><div class="bdg" style="--c:#8d9ab8">${SHIELD_I}</div><div class="grow"><div class="nm">${E(nm)}</div><div class="st">No alarm panel found in Home Assistant</div></div></div></div>`;
+    const f = st.attributes.supported_features, v = st.state, off = ["unavailable", "unknown"].includes(v);
+    const want = Array.isArray(it.modes) ? it.modes : this._secModes().map((m) => m[0]), ms = this._secModes().filter((m) => want.includes(m[0]) && (f == null || (f & m[3])));
+    const cls = v === "triggered" ? "bad" : ["arming", "pending", "disarming"].includes(v) ? "warn" : "ok", dis = can && !off ? "" : "disabled";
+    const b = (a, l, on, ic) => `<button class="${on ? "on" : ""}" data-sa="${E(a)}" ${dis}><i>${SHIELD_I}</i><span>${E(l)}</span></button>`;
+    const when = this._secWhen(id);
+    return `<div class="card sc alm ${cls}" data-id="sec:${E(it.uid || "alarm")}"><div class="sch0"><div class="bdg" style="--c:${cls === "bad" ? "#ff6b6b" : cls === "warn" ? "#ffb04a" : "#34c98b"}">${SHIELD_I}</div><div class="grow"><div class="nm">${E(nm)}</div><div class="st ${cls}">${E(this._sec(id)[0])}${when ? " · " + E(when) : ""}</div></div></div><div class="almr">${b("disarm|" + id, "Disarmed", v === "disarmed", "🛡")}${ms.map((m) => b("arm|" + id + "|" + m[0], m[1], v === m[0], "🔒")).join("")}</div>${can ? "" : '<div class="lbl" style="padding:8px 2px 0">Only admins can change the alarm.</div>'}</div>`;
   }
   _secCards(o) {
     const cc = (this._c.custom.security || []).map((it, i) => ({ it, i })).filter((x) => this._admin() || !x.it.off), adm = this._admin();
@@ -2915,6 +2949,7 @@ class QuintDashboard extends HTMLElement {
     if (adm && d.abf !== undefined && this._ab) { this._abSync(); const m = /^(trig|cond|act)\.(\d+)\.(t|cmd)$/.exec(d.abf); if (m) { const b = this._ab[m[1]][+m[2]]; if (m[3] === "t") { const keep = { entity: b.entity }; this._ab[m[1]][+m[2]] = { ...this._abDef(m[1], b.t), ...(["state", "num"].includes(b.t) || m[1] === "act" ? keep : {}) }; } this._last = null; this._draw(true); } return; }
     if (adm && d.sxd !== undefined && this._sx) { this._sx.dom = t.value; const l = this.shadowRoot.getElementById("sx-l"); if (l) l.innerHTML = this._opts(t.value); return; }
     if (d.sas !== undefined) { this._sasq = t.value; this._last = null; return this._draw(true); }
+    if (adm && d.spn === "panel") { if (this._spD) this._spD.panel = t.value; return; }
     if (adm && d.spn !== undefined) { if (this._spD) this._spD.name = t.value.replace(/[<>&"'\\]/g, "").slice(0, 30); return; }
     if (adm && d.spd !== undefined) { this._spDom = t.value; const l = this.shadowRoot.getElementById("spx-l"); if (l) l.innerHTML = this._opts(t.value); return; }
     if (adm && d.spx !== undefined) { const v2 = t.value.trim().toLowerCase(); if (!this._spD) return; if (v2 && !this._h.states[v2]) this._toast("No entity " + v2 + " in Home Assistant"); else if (v2 && !this._spD.extra.includes(v2)) { this._spD.extra = [...this._spD.extra, v2].slice(0, 60); const g = this._secGroup(v2); if (g in this._spD.parts) this._spD.parts[g] = true; } this._last = null; return this._draw(true); }
@@ -5812,9 +5847,9 @@ class QuintDashboard extends HTMLElement {
       const xc = (c.custom.security || []).map((it, i) => ({ it, i })), pn = (it) => { const on = this._secParts().filter(([k]) => it.parts && it.parts[k]).map(([, n]) => n); return on.length === this._secParts().length ? "everything" : on.join(", ") || "nothing chosen"; };
       const hm = (k) => this._spHome(k) >= 0, sumP = (pp) => { const n = this._secParts().filter(([k]) => pp[k]).length; return n === this._secParts().length ? "everything" : n ? this._secParts().filter(([k]) => pp[k]).map(([, nm]) => nm).join(", ") : "nothing chosen"; };
       body = sec("Security cards", "every card is a block on the Security page and can also be a tile on the Home page. Press Add, set it up in the popup, then Save. Press Edit to change a card",
-          `<div class="btns" style="margin:2px 0 12px"><button data-s="spadd|1">＋ Add security card</button></div>` +
+          `<div class="btns" style="margin:2px 0 12px"><button data-s="spadd|1">＋ Add security card</button><button data-s="spaddal|1">＋ Add alarm manager</button></div>` +
           row(E(o.title) + " · main card", E(sumP(o.show)), `<div class="btns" style="margin:0;justify-content:flex-end;align-items:center"><span class="ss">Page</span>${sw(o.page, "secb|page")}<span class="ss">Home</span>${sw(hm("main"), "sphome|main")}<button data-s="spedit|main">Edit</button></div>`) +
-          (xc.map(({ it, i }, n) => row(E(it.name || "Security card"), E(sumP({ ...o.show, ...(it.parts || {}) }) + (it.extra && it.extra.length ? " · " + it.extra.length + " own devices" : "")), `<div class="btns" style="margin:0;justify-content:flex-end;align-items:center"><span class="ss">Page</span>${tg(!it.off, `data-cc="vis:security:${i}"`)}<span class="ss">Home</span>${sw(hm(it.uid), "sphome|" + E(it.uid))}<button data-s="spmv|${i}|-1" ${n ? "" : "disabled"} title="Move up">▲</button><button data-s="spmv|${i}|1" ${n < xc.length - 1 ? "" : "disabled"} title="Move down">▼</button><button data-s="spedit|${i}">Edit</button><button data-s="spdel|${i}">Delete</button></div>`)).join(""))) +
+          (xc.map(({ it, i }, n) => row(E(it.name || (it.kind === "alarm" ? "Alarm manager" : "Security card")), E(it.kind === "alarm" ? "alarm manager · " + ((this._h.states[it.panel] && this._h.states[it.panel].attributes.friendly_name) || it.panel || "no panel chosen") : sumP({ ...o.show, ...(it.parts || {}) }) + (it.extra && it.extra.length ? " · " + it.extra.length + " own devices" : "")), `<div class="btns" style="margin:0;justify-content:flex-end;align-items:center"><span class="ss">Page</span>${tg(!it.off, `data-cc="vis:security:${i}"`)}<span class="ss">Home</span>${sw(hm(it.uid), "sphome|" + E(it.uid))}<button data-s="spmv|${i}|-1" ${n ? "" : "disabled"} title="Move up">▲</button><button data-s="spmv|${i}|1" ${n < xc.length - 1 ? "" : "disabled"} title="Move down">▼</button><button data-s="spedit|${i}">Edit</button><button data-s="spdel|${i}">Delete</button></div>`)).join(""))) +
         sec("On the Security page", "what is shown besides the cards", row("List of all security devices", "the grid of every alarm panel, lock, door, window and sensor under the cards. Off by default: add cards above to show only what you choose", sw(o.list, "secb|list"))) +
         sec("Main card", "the first card on the Security page", row("Title", "the name on the card", `<input type="text" data-sect="1" value="${E(o.title)}" style="width:200px" maxlength="30">`) +
           row("Recent activity", "the latest changes at the bottom of the card", `<div class="seg sm">${[[0, "Off"], [3, "3"], [5, "5"], [10, "10"]].map(([v, n]) => `<button class="${o.recent === v ? "on" : ""}" data-s="secr|${v}">${n}</button>`).join("")}</div>`)) +
