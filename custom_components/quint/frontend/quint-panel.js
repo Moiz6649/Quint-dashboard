@@ -107,7 +107,7 @@ const SEC_BS = ["door", "window", "opening", "garage_door", "lock", "occupancy",
 const OFF = ["off", "unavailable", "unknown", "standby", "closed", "locked", "idle"];
 const KEY = "quint_cfg";
 const KD_MAX = 1000;   /* KNX devices that can be saved (the server keeps the same number) */
-const VER = "1.95.3";
+const VER = "1.95.4";
 const HOLD_MS = 1000;
 // z = how much a tile and its contents are scaled, m = how wide its column is (small sizes keep a little more room so the text still fits)
 const BELL_I = ic('<path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/>');
@@ -1362,10 +1362,13 @@ class QuintDashboard extends HTMLElement {
     this._lastAct = Date.now(); this._actf = () => this._act(); this._visf = () => { if (!document.hidden) this._wake(); };
     ["pointerdown", "pointermove", "keydown", "wheel", "touchstart"].forEach((ev) => window.addEventListener(ev, this._actf, { passive: true, capture: true }));
     document.addEventListener("visibilitychange", this._visf);
+    /* phones and the Home Assistant app only allow sound after a tap: the first touch switches the alert sound on */
+    this._auf = () => { this._audioUnlock(); };
+    ["pointerdown", "touchend", "click", "keydown"].forEach((ev) => window.addEventListener(ev, this._auf, { passive: true, capture: true }));
     this._iv6 = setInterval(() => { this._ambTick(); this._keepAwake(); this._ntfTick(); this._h3dBarTick(); this._fxSync(); this._h3dBackTick(); this._kxTick(); }, 1000);
     this._iv = setInterval(() => { const r = this.shadowRoot; this._tickClock(); const m = r.querySelector(".tm"); if (m) m.textContent = this._time(); }, 1000);
   }
-  disconnectedCallback() { this._g2Stop(); this._hOff(); clearInterval(this._iv4); clearInterval(this._iv); clearInterval(this._iv2); clearInterval(this._iv3); clearInterval(this._iv5); clearInterval(this._iv6); clearInterval(this._nsi); this._wakeOff(); if (this._amb) this._ambHide(); if (this._actf) ["pointerdown", "pointermove", "keydown", "wheel", "touchstart"].forEach((ev) => window.removeEventListener(ev, this._actf, true)); if (this._visf) document.removeEventListener("visibilitychange", this._visf); window.removeEventListener("keydown", this._kd); if (this._ro) { this._ro.disconnect(); this._ro = null; } Object.values(this._tsub || {}).forEach((p) => p.then((u) => u()).catch(() => {})); this._tsub = {}; this._conn = null; }
+  disconnectedCallback() { this._g2Stop(); this._hOff(); clearInterval(this._iv4); clearInterval(this._iv); clearInterval(this._iv2); clearInterval(this._iv3); clearInterval(this._iv5); clearInterval(this._iv6); clearInterval(this._nsi); this._wakeOff(); if (this._amb) this._ambHide(); if (this._actf) ["pointerdown", "pointermove", "keydown", "wheel", "touchstart"].forEach((ev) => window.removeEventListener(ev, this._actf, true)); if (this._visf) document.removeEventListener("visibilitychange", this._visf); if (this._auf) ["pointerdown", "touchend", "click", "keydown"].forEach((ev) => window.removeEventListener(ev, this._auf, { capture: true })); window.removeEventListener("keydown", this._kd); if (this._ro) { this._ro.disconnect(); this._ro = null; } Object.values(this._tsub || {}).forEach((p) => p.then((u) => u()).catch(() => {})); this._tsub = {}; this._conn = null; }
   set panel(p) { this._title = (p && p.config && p.config.title) || "Quint"; this._neon = (p && p.config && p.config.neon) || this._neon || null; }
   set narrow(n) { if (n === this._narrow) return; this._narrow = n; this._draw(true); }
   set route(r) {}
@@ -3497,7 +3500,7 @@ class QuintDashboard extends HTMLElement {
     this._ntfBanner(it);
     if (it.crit && this._amb) this._ambHide();
     if (nt.sound === "beep") this._beep(it.crit);
-    else if (nt.sound === "phone") this._sysNotify(it, key);
+    else if (nt.sound === "phone") this._sysNotify(it, key).then((ok) => { if (!ok && ["none", "insecure"].includes(this._sysState())) this._beep(it.crit); });   // this browser or app cannot show phone alerts: play the sound in the app
     this._nBadge();
   }
   // The phone itself decides how a system notification sounds: a silent phone, Do Not Disturb or a low volume are all respected.
@@ -3509,11 +3512,24 @@ class QuintDashboard extends HTMLElement {
     try { new Notification(it.title, opt); return true; } catch (e) {}
     return false;
   }
+  _audioUnlock() {
+    try {
+      const A = window.AudioContext || window.webkitAudioContext; if (!A) return;
+      const ac = this._ac || (this._ac = new A());
+      if (ac.state === "suspended") { const pr = ac.resume(); if (pr && pr.catch) pr.catch(() => {}); }
+      if (!this._acOk) { const b = ac.createBuffer(1, 1, 22050), src = ac.createBufferSource(); src.buffer = b; src.connect(ac.destination); src.start(0); this._acOk = true; }
+    } catch (e) {}
+  }
   _beep(crit) {
     try {
       const A = window.AudioContext || window.webkitAudioContext; if (!A) return;
-      const ac = this._ac || (this._ac = new A()); const n = crit ? 3 : 1;
-      for (let i = 0; i < n; i++) { const o = ac.createOscillator(), g = ac.createGain(), t0 = ac.currentTime + i * 0.28; o.frequency.value = crit ? 960 : 700; g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.25, t0 + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.22); o.connect(g); g.connect(ac.destination); o.start(t0); o.stop(t0 + 0.25); }
+      const ac = this._ac || (this._ac = new A());
+      const play = () => {
+        const notes = crit ? [[988, 0], [740, 0.3], [988, 0.6], [740, 0.9]] : [[880, 0], [1175, 0.2]];
+        notes.forEach(([f, d]) => { const o = ac.createOscillator(), g = ac.createGain(), t0 = ac.currentTime + 0.02 + d; o.type = "sine"; o.frequency.value = f; g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.5, t0 + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t0 + (crit ? 0.26 : 0.4)); o.connect(g); g.connect(ac.destination); o.start(t0); o.stop(t0 + (crit ? 0.28 : 0.42)); });
+        try { if (navigator.vibrate) navigator.vibrate(crit ? [200, 100, 200, 100, 200] : [120]); } catch (e) {}
+      };
+      if (ac.state === "suspended") { const pr = ac.resume(); if (pr && pr.then) pr.then(play, () => {}); else play(); } else play();
     } catch (e) {}
   }
   _ntfBanner(it) {
@@ -5709,7 +5725,7 @@ class QuintDashboard extends HTMLElement {
         Object.keys(NT).map((k) => row(NT[k].n, NT[k].d, tg(cur.types[k], A("t:" + k, cur.types[k] ? "0" : "1")))).join("") +
         row("Left open after", "how long before an open door or gate sends an alert", `<div class="seg sm">${[3, 5, 10, 30].map((m) => `<button class="${cur.mins === m ? "on" : ""}" ${A("mins", m)}>${m} min</button>`).join("")}</div>`) +
         (pers ? row("Sound", "how alerts sound on this device", `<div class="seg sm">${[["phone", "Follow my phone"], ["beep", "Beep in the app"], ["off", "Silent"]].map(([v, n]) => `<button class="${cur.sound === v ? "on" : ""}" ${A("sound", v)}>${n}</button>`).join("")}</div>`) +
-          (cur.sound === "phone" ? row("Phone sound", (() => { const st = this._sysState(); return st === "granted" ? "On. A silent phone, Do Not Disturb or low volume makes the alert silent too" : st === "default" ? "Allow system notifications so your phone can play the alert sound" : st === "denied" ? "Blocked. Allow notifications for this site in the browser settings, then come back" : st === "insecure" ? "System notifications need a secure (https) address for Home Assistant" : "This browser cannot show system notifications"; })(), (this._sysState() === "default" ? '<button class="sbtn pri2" data-sc="ntfperm|">Allow</button>' : "") + (this._sysState() === "granted" ? '<button class="sbtn" data-sc="ntftest|">Send a test alert</button>' : "")) : cur.sound === "beep" ? row("Test", "the beep plays even when the phone is on silent", '<button class="sbtn" data-sc="ntftest|">Send a test alert</button>') : "") : "");
+          (cur.sound === "phone" ? row("Phone sound", (() => { const st = this._sysState(); return st === "granted" ? "On. A silent phone, Do Not Disturb or low volume makes the alert silent too" : st === "default" ? "Allow system notifications so your phone can play the alert sound" : st === "denied" ? "Blocked. Allow notifications for this site in the browser settings, then come back" : st === "insecure" ? "System notifications need a secure (https) address for Home Assistant, so Quint plays its own alert sound while the dashboard is open" : "This browser or app cannot show system notifications, so Quint plays its own alert sound while the dashboard is open. Tap the screen once after opening the app so the phone allows sound"; })(), (["none", "insecure"].includes(this._sysState()) ? '<button class="sbtn" data-sc="ntftest|">Send a test alert</button>' : "") + (this._sysState() === "default" ? '<button class="sbtn pri2" data-sc="ntfperm|">Allow</button>' : "") + (this._sysState() === "granted" ? '<button class="sbtn" data-sc="ntftest|">Send a test alert</button>' : "")) : cur.sound === "beep" ? row("Test", "the beep plays even when the phone is on silent", '<button class="sbtn" data-sc="ntftest|">Send a test alert</button>') : "") : "");
     };
     let tab2 = tab;
     if (!adm) tab2 = ((tab === "bg" || tab === "rphoto") && this._look()) || tab === "ntf" || ((tab === "users" || tab === "updates") && this._mgr()) ? tab : "scenes";
