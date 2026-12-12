@@ -107,7 +107,7 @@ const SEC_BS = ["door", "window", "opening", "garage_door", "lock", "occupancy",
 const OFF = ["off", "unavailable", "unknown", "standby", "closed", "locked", "idle"];
 const KEY = "quint_cfg";
 const KD_MAX = 1000;   /* KNX devices that can be saved (the server keeps the same number) */
-const VER = "1.94.1";
+const VER = "1.95.0";
 const HOLD_MS = 1000;
 // z = how much a tile and its contents are scaled, m = how wide its column is (small sizes keep a little more room so the text still fits)
 const BELL_I = ic('<path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/>');
@@ -1564,7 +1564,7 @@ class QuintDashboard extends HTMLElement {
     else if (a === "icmgo") { this._icMsg = null; this._nav("settings", { tab: "intercom" }); return; }
     else if (a === "g2close") { this._g2Stop(); this._g2Open = null; }
     else if (a === "g2mic") { this._g2Mute(); return; }
-    else if (a === "g2tab") { const ic = this._ics().find((x) => x.id === v); if (ic && this._icG2Ok(ic)) window.open(this._g2Url(ic), "_blank", "noopener"); return; }
+    else if (a === "g2tab") { const ic = this._ics().find((x) => x.id === v); if (ic && this._icG2Mode(ic) === "go2rtc") window.open(this._g2Url(ic), "_blank", "noopener"); return; }
     else if (a === "icadd") { this._icDraft = { id: "ic" + Date.now().toString(36) }; this._icIdx = -1; this._icOpen = true; }
     else if (a === "icedit") { const x = this._ics()[+v]; if (!x) return; this._icDraft = JSON.parse(JSON.stringify(x)); this._icIdx = +v; this._icOpen = true; }
     else if (a === "icclose") { this._icOpen = false; this._icDraft = null; }
@@ -4018,8 +4018,8 @@ class QuintDashboard extends HTMLElement {
     const [kind, id, x] = v.split("|"), ic = this._ics().find((x) => x.id === id) || this._icList()[0] || {};
     if (kind === "answer") { if (ic.video && ic.video.a) this._run(ic.video); if (ic.camera) { this._cam = ic.camera; this._camFb = false; return this._draw(true); } return this._icNeed(ic, this._icLbl(ic, "answer", "Answer"), "Choose the intercom camera in Settings → Intercom → Camera."); }
     if (kind === "lock") return this._icLock(ic);
-    if (kind === "g2") { if (!this._icG2Ok(ic)) return this._icNeed(ic, this._icLbl(ic, "talk", "Talk"), "Fill in the go2rtc address and the stream name in Settings → Intercom → Two-way talk with go2rtc."); return this._g2Go(ic); }
-    if (kind === "talk") { if (!this._icG2Ok(ic)) return this._icNeed(ic, this._icLbl(ic, "talk", "Talk"), "Talk opens go2rtc so you can speak to the visitor with your own voice. Fill in the go2rtc address and the stream name in Settings → Intercom → Two-way talk with go2rtc."); return this._g2Go(ic); }
+    if (kind === "g2") { if (!this._icG2Ok(ic)) return this._icNeed(ic, this._icLbl(ic, "talk", "Talk"), "Choose the intercom camera (Talk then uses the WebRTC of Home Assistant), or fill in the go2rtc address and the stream name, in Settings → Intercom."); return this._g2Go(ic); }
+    if (kind === "talk") { if (!this._icG2Ok(ic)) return this._icNeed(ic, this._icLbl(ic, "talk", "Talk"), "Talk lets you speak to the visitor with your own voice. Choose the intercom camera (Talk then uses the WebRTC of Home Assistant), or fill in the go2rtc address and the stream name, in Settings → Intercom."); return this._g2Go(ic); }
     if (kind === "speak") {
       if (!ic.camera) { this._icSayOv = ic.id; return this._draw(true); }   /* no camera: the quick replies open in a window of their own */
       if (!this._cam) { this._cam = ic.camera; this._camFb = false; } this._icSay = this._icSay === ic.id ? null : ic.id; return this._draw(true);
@@ -4067,21 +4067,25 @@ class QuintDashboard extends HTMLElement {
     const m = /^(?:(https?):\/\/)?(\[[0-9a-f:]+\]|[A-Za-z0-9._-]+)(:\d{1,5})?(?:[/?#].*)?$/i.exec(String((ic && ic.g2url) || "").trim());
     return m ? (m[1] || "http").toLowerCase() + "://" + m[2] + (m[3] || "") : "";
   }
-  _icG2Ok(ic) { return !!(ic && this._icG2Base(ic) && String(ic.g2src || "").trim()); }
+  _icG2Go(ic) { return !!(ic && this._icG2Base(ic) && String(ic.g2src || "").trim()); }
+  /* how Talk reaches the door station: "ha" = the WebRTC of Home Assistant itself with the intercom camera (no go2rtc address needed), "go2rtc" = a go2rtc address and stream name, "" = neither is set */
+  _icG2Mode(ic) { if (!ic) return ""; const go = this._icG2Go(ic); if (ic.g2m === "go2rtc" && go) return "go2rtc"; if (ic.camera) return "ha"; return go ? "go2rtc" : ""; }
+  _icG2Ok(ic) { return !!this._icG2Mode(ic); }
   _g2Url(ic) { return this._icG2Base(ic) + "/webrtc.html?src=" + encodeURIComponent(String(ic.g2src).trim()) + "&media=video+audio+microphone"; }
   /* Live: the page connects to go2rtc itself with WebRTC (no iframe, because many servers and proxies refuse to be shown inside another page) */
   _g2Go(ic) {
     this._g2Stop(); this._g2Open = ic.id; this._cam = null; this._icSayOv = null;
     this._g2S = { st: "", mic: false, muted: false };
     this._draw(true);
-    if (!(location.protocol === "https:" && /^http:/i.test(this._icG2Base(ic)))) this._g2Start(ic);
+    if (this._icG2Mode(ic) === "ha" || !(location.protocol === "https:" && /^http:/i.test(this._icG2Base(ic)))) this._g2Start(ic);
   }
   _g2Set(o) { this._g2S = { ...(this._g2S || {}), ...o }; this._last = null; this._draw(true); }
   _g2Stop() {
     this._g2tok = (this._g2tok || 0) + 1;
     try { if (this._g2pc) { this._g2pc.ontrack = null; this._g2pc.onconnectionstatechange = null; this._g2pc.close(); } } catch (e) {}
     try { if (this._g2ms) this._g2ms.getTracks().forEach((t) => t.stop()); } catch (e) {}
-    this._g2pc = null; this._g2ms = null; this._g2stream = null;
+    try { if (this._g2un) this._g2un(); } catch (e) {}
+    this._g2pc = null; this._g2ms = null; this._g2stream = null; this._g2un = null;
     try { const v = this.shadowRoot && this.shadowRoot.querySelector("[data-g2v]"); if (v) v.srcObject = null; } catch (e) {}
   }
   _g2Mute() {
@@ -4095,11 +4099,13 @@ class QuintDashboard extends HTMLElement {
   }
   async _g2Start(ic) {
     const tok = this._g2tok, live = () => tok === this._g2tok && this._g2Open;
-    const src = String(ic.g2src).trim(), base = this._icG2Base(ic);
+    const mode = this._icG2Mode(ic), src = String(ic.g2src || "").trim(), base = this._icG2Base(ic);
     this._g2Set({ st: "Connecting…" });
     let pc;
     try {
-      pc = new RTCPeerConnection(); this._g2pc = pc;
+      let cfg = {};
+      if (mode === "ha") { try { const r0 = await this._h.callWS({ type: "camera/webrtc/get_client_config", entity_id: ic.camera }); if (r0 && r0.configuration) cfg = r0.configuration; } catch (e) {} if (!live()) return; }
+      pc = new RTCPeerConnection(cfg); this._g2pc = pc;
       let mic = false;
       try {
         if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error("no mic");
@@ -4109,10 +4115,26 @@ class QuintDashboard extends HTMLElement {
       } catch (e) { if (!live()) return; pc.addTransceiver("audio", { direction: "recvonly" }); }
       pc.addTransceiver("video", { direction: "recvonly" });
       pc.ontrack = (ev) => { if (!live()) return; this._g2stream = ev.streams && ev.streams[0] ? ev.streams[0] : new MediaStream([ev.track]); this._g2Bind(); };
-      pc.onconnectionstatechange = () => { if (!live()) return; const st = pc.connectionState; if (st === "connected") this._g2Set({ st: mic ? "" : "No microphone: you can only watch and listen. The microphone needs https and your permission." }); else if (st === "failed") this._g2Set({ st: "Connected to go2rtc but no picture or sound could be exchanged. go2rtc's WebRTC port (8555) must be reachable from here." }); };
+      pc.onconnectionstatechange = () => { if (!live()) return; const st = pc.connectionState; if (st === "connected") this._g2Set({ st: mic ? "" : "No microphone: you can only watch and listen. The microphone needs https and your permission." }); else if (st === "failed") this._g2Set({ st: mode === "ha" ? "Connected to Home Assistant but no picture or sound could be exchanged. Away from home WebRTC can need extra network setup (for example Home Assistant Cloud)." : "Connected to go2rtc but no picture or sound could be exchanged. go2rtc's WebRTC port (8555) must be reachable from here." }); };
       await pc.setLocalDescription(await pc.createOffer());
       await new Promise((ok) => { if (pc.iceGatheringState === "complete") return ok(); const t = setTimeout(ok, 1500); pc.addEventListener("icegatheringstatechange", () => { if (pc.iceGatheringState === "complete") { clearTimeout(t); ok(); } }); });
       if (!live()) return;
+      if (mode === "ha") {
+        const c = this._h && this._h.connection;
+        if (!c || !c.subscribeMessage) return this._g2Set({ st: "No connection to Home Assistant." });
+        const fail = (m) => { if (live()) this._g2Set({ st: "Home Assistant could not start WebRTC for this camera" + (m ? ": " + m : ".") }); };
+        try {
+          const un = await c.subscribeMessage((m) => {
+            if (!live() || !m) return;
+            if (m.type === "answer" && m.answer) pc.setRemoteDescription({ type: "answer", sdp: m.answer }).catch((e) => fail(e && e.message));
+            else if (m.type === "candidate" && m.candidate) { try { Promise.resolve(pc.addIceCandidate(m.candidate)).catch(() => {}); } catch (e) {} }
+            else if (m.type === "error") fail(m.message || m.code);
+          }, { type: "camera/webrtc/offer", entity_id: ic.camera, offer: pc.localDescription.sdp });
+          if (live()) this._g2un = un; else { try { un(); } catch (e) {} return; }
+        } catch (e) { return fail(e && e.message); }
+        setTimeout(() => { if (live() && this._g2S && this._g2S.st === "Connecting…" && pc.connectionState !== "connected") this._g2Set({ st: "Still connecting… if nothing appears, WebRTC may not be possible for this camera or from here." }); }, 8000);
+        return;
+      }
       let r;
       try { r = await fetch(base + "/api/webrtc?src=" + encodeURIComponent(src), { method: "POST", headers: { "Content-Type": "application/sdp" }, body: pc.localDescription.sdp }); }
       catch (e) { if (live()) this._g2Set({ st: "Cannot reach go2rtc at " + base + ". Check the address (it is go2rtc's own address, port 1984), that it can be reached from here, that it uses https when this page does, and that go2rtc.yaml has api: origin: "*" so it accepts this page." }); return; }
@@ -4127,11 +4149,11 @@ class QuintDashboard extends HTMLElement {
   _g2Sheet() {
     if (!this._g2Open) return "";
     const ic = this._ics().find((x) => x.id === this._g2Open); if (!ic || !this._icG2Ok(ic)) return "";
-    const E = (t) => this._esc(t), S = this._g2S || {}, mixed = location.protocol === "https:" && /^http:/i.test(this._icG2Base(ic));
+    const E = (t) => this._esc(t), S = this._g2S || {}, mode = this._icG2Mode(ic), mixed = mode === "go2rtc" && location.protocol === "https:" && /^http:/i.test(this._icG2Base(ic));
     const st = mixed ? "This page is opened with https, so the browser blocks go2rtc (it is http). Open go2rtc with https and put that address in Settings → Intercom, or open it in a new tab. The microphone only works on https." : S.st || "";
     const vid = mixed ? "" : `<video class="g2f" data-g2v="1" data-hl="1" autoplay playsinline title="${E(this._icName(ic))}"></video>`;
     const mic = S.mic ? `<button data-s="g2mic|1">${S.muted ? "Unmute microphone" : "Mute microphone"}</button>` : "";
-    return `<div class="ov" data-g2ov="bg"><div class="dlg kdlg icdlg"><div class="shd"><span>Live</span></div>${vid}${st ? `<div class="lbl g2st" style="padding:10px 4px 0">${E(st)}</div>` : ""}<div class="btns" style="justify-content:flex-end;margin-top:12px">${mic}<button data-s="g2tab|${E(ic.id)}">Open in a new tab</button><button class="pri" data-s="g2close|1">Close</button></div></div></div>`;
+    return `<div class="ov" data-g2ov="bg"><div class="dlg kdlg icdlg"><div class="shd"><span>Live</span></div>${vid}${st ? `<div class="lbl g2st" style="padding:10px 4px 0">${E(st)}</div>` : ""}<div class="btns" style="justify-content:flex-end;margin-top:12px">${mic}${mode === "go2rtc" ? `<button data-s="g2tab|${E(ic.id)}">Open in a new tab</button>` : ""}<button class="pri" data-s="g2close|1">Close</button></div></div></div>`;
   }
   /* the settings of one intercom, shown in the popup */
   _icForm(ic) {
@@ -4158,7 +4180,7 @@ class QuintDashboard extends HTMLElement {
             const st = (ok, no) => (ok ? "ready" : "needs: " + no), nm = (k, d, flag, sub) => row(E(d), sub, `<div class="the" style="gap:10px"><input type="text" data-icf="lbl.${k}" value="${E((ic.lbl && ic.lbl[k]) || "")}" placeholder="${E(d)}" style="width:150px" maxlength="22">${flag ? tg(!ic[flag], `data-s="icflag|${flag}"`) : ""}</div>`);
             return nm("video", "Video call", "noVideo", "opens the big camera · " + st(ic.camera, "a camera above")) +
               nm("audio", "Audio call", "noAudio", "starts a call · " + st(ic.audio && ic.audio.a, "the Audio call action below")) +
-              nm("talk", "Talk", "noTalk", "your own voice through go2rtc · " + st(this._icG2Ok(ic), "go2rtc address and stream name below")) +
+              nm("talk", "Talk", "noTalk", "your own voice with live video through WebRTC · " + st(this._icG2Ok(ic), "a camera above, or the go2rtc address and stream name below")) +
               nm("speak", "Speak", "noSpeak", "quick spoken replies through the speaker · " + st(ic.speaker && ic.tts, "speaker and voice below, or go2rtc")) +
               nm("unlock", "Unlock", "", "opens the door, after a second tap · " + st(ic.door && ic.door.a, "the Unlock door action below")) +
               nm("lock", "Lock", "", "locks the door again, shown when the door can be locked") +
@@ -4174,10 +4196,11 @@ class QuintDashboard extends HTMLElement {
         sec("UniFi Access intercom (Ubiquiti UA-G3)", "one tap fills the camera, snapshot, door lock or unlock button, doorbell, speaker and voice from your Home Assistant entities (UniFi Protect and UniFi Access). Then check each field below", `<div class="btns"><button class="pri" data-s="icunifi|">Set up for a UniFi intercom</button></div><div class="lbl" style="padding:8px 4px 0">When the bell rings the tile shows a green Answer button that opens the picture. There you can Unlock and Lock the door and say a quick reply through the intercom speaker. Talking live with your own voice needs the Two-way talk with go2rtc section below.</div>`) +
         sec("UniFi Access: what you get in Home Assistant", "which camera option fits your door station",
           `<div class="lbl" style="padding:6px 4px 10px"><b>Option 1: UniFi Access integration</b> (built into Home Assistant 2026.4). A reader (G2 or G3 Reader Pro, Intercom, G3 Intercom) gives <b>no live video</b> to Home Assistant, only a snapshot. Create the API token in the <b>UniFi Access app</b> under Settings → General → API Token (not the console Integrations page). Per door you get an Unlock button, the doorbell event (<code>event.…_doorbell</code>, event type <code>ring</code>), a door open/closed sensor and the snapshot <code>image.…_thumbnail</code>.<br>In the fields above: <b>Door snapshot</b> = the image entity, <b>Doorbell sensor</b> = the event entity, <b>Unlock door</b> = the button, <b>Door status</b> = the door sensor.</div><div class="lbl" style="padding:0 4px 10px"><b>Option 2: G6 Entry or G6 Pro Entry</b> added through the <b>UniFi Protect</b> integration is a normal live camera (needs Protect 7.2.105 or newer, an API key and a local user; the stream is RTSPS). Choose it as <b>Camera</b> above and also add UniFi Access for the unlock and doorbell events.</div><div class="lbl" style="padding:0 4px 4px"><b>Option 3: keep your reader</b> and add a UniFi Protect camera next to the door. Choose that camera as <b>Camera</b>; the reader still provides unlock, doorbell and the snapshot.</div>`) +
-        sec("Two-way talk with go2rtc", "see and hear the visitor and speak to them with your own voice from this device. go2rtc is a free program that turns the stream of your door station into WebRTC that Quint shows in a popup",
+        sec("Talk (WebRTC)", "see and hear the visitor and speak to them with your own voice from this device. By default Quint uses the WebRTC of Home Assistant itself with the camera chosen above, so no go2rtc address is needed. Home Assistant uses its built-in go2rtc for this. The microphone only works on https, and the camera must accept voice (two-way audio)",
+          row("Talk through", "Home Assistant: uses the camera above. go2rtc: your own go2rtc server, filled in below", `<select data-icf="g2m"><option value="" ${ic.g2m !== "go2rtc" ? "selected" : ""}>Home Assistant WebRTC (camera above)</option><option value="go2rtc" ${ic.g2m === "go2rtc" ? "selected" : ""}>go2rtc address (below)</option></select>`) +
           row("go2rtc address", "the address of go2rtc itself, with its port (1984 by default), for example 192.168.1.10:1984. Not the address of Home Assistant. Without http:// or https:// it uses http://", txt("g2url", "https://192.168.1.10:1984")) +
           row("Stream name", "the name under streams: in the go2rtc.yaml file", txt("g2src", "front_door")) +
-          `<div class="lbl" style="padding:2px 4px 8px"><b>1.</b> Install go2rtc (the add-on from <code>github.com/AlexxIT/hassio-addons</code>, or Docker image <code>alexxit/go2rtc</code>). It listens on port 1984.<br><b>2.</b> In its <code>go2rtc.yaml</code> add the stream of your door station. For UniFi use <code>rtspx://</code> and leave out <code>?enableSrtp</code>:<br><code>streams:</code><br><code>&nbsp;&nbsp;front_door: rtspx://CONSOLE-IP:7441/STREAM-KEY</code><br><b>3.</b> Open <code>http://GO2RTC-IP:1984</code>, press Links next to the stream and open the WebRTC page with <code>video+audio+microphone</code>. Check that you hear the door and that the door hears you.<br><b>4.</b> The browser only allows the microphone on an https page, so go2rtc needs an https address (a reverse proxy, or the TLS setting of go2rtc). Put that address above.<br><b>5.</b> Quint connects to go2rtc itself (no embedded page), so go2rtc must allow it. In <code>go2rtc.yaml</code> add:<br><code>api:</code><br><code>&nbsp;&nbsp;origin: "*"</code><br>If go2rtc is behind a reverse proxy, the proxy must not block it either.<br><b>6.</b> A Talk button now shows the live picture in a popup with your microphone. Whether the door station accepts voice over the stream depends on the device: if step 3 does not work, it will not work here either.</div>`) +
+          `<div class="lbl" style="padding:2px 4px 8px">Only needed when Talk goes through your own go2rtc:<br><b>1.</b> Install go2rtc (the add-on from <code>github.com/AlexxIT/hassio-addons</code>, or Docker image <code>alexxit/go2rtc</code>). It listens on port 1984.<br><b>2.</b> In its <code>go2rtc.yaml</code> add the stream of your door station. For UniFi use <code>rtspx://</code> and leave out <code>?enableSrtp</code>:<br><code>streams:</code><br><code>&nbsp;&nbsp;front_door: rtspx://CONSOLE-IP:7441/STREAM-KEY</code><br><b>3.</b> Open <code>http://GO2RTC-IP:1984</code>, press Links next to the stream and open the WebRTC page with <code>video+audio+microphone</code>. Check that you hear the door and that the door hears you.<br><b>4.</b> The browser only allows the microphone on an https page, so go2rtc needs an https address (a reverse proxy, or the TLS setting of go2rtc). Put that address above.<br><b>5.</b> Quint connects to go2rtc itself (no embedded page), so go2rtc must allow it. In <code>go2rtc.yaml</code> add:<br><code>api:</code><br><code>&nbsp;&nbsp;origin: "*"</code><br>If go2rtc is behind a reverse proxy, the proxy must not block it either.<br><b>6.</b> A Talk button now shows the live picture in a popup with your microphone. Whether the door station accepts voice over the stream depends on the device: if step 3 does not work, it will not work here either.</div>`) +
         sec("Audio call", "an entity or service that starts the call, or a link like sip:101@pbx or tel:+974…", act("audio", "")) +
         sec("Video call (optional)", "extra action when Video call is tapped; the big camera always opens", act("video", "")) +
         `<datalist id="ic-ents">${Object.keys(this._h.states).sort().map((i) => `<option value="${E(i)}">`).join("")}</datalist>`;
