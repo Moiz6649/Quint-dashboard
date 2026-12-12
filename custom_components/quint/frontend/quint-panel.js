@@ -107,7 +107,7 @@ const SEC_BS = ["door", "window", "opening", "garage_door", "lock", "occupancy",
 const OFF = ["off", "unavailable", "unknown", "standby", "closed", "locked", "idle"];
 const KEY = "quint_cfg";
 const KD_MAX = 1000;   /* KNX devices that can be saved (the server keeps the same number) */
-const VER = "1.93.1";
+const VER = "1.93.2";
 const HOLD_MS = 1000;
 // z = how much a tile and its contents are scaled, m = how wide its column is (small sizes keep a little more room so the text still fits)
 const BELL_I = ic('<path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/>');
@@ -1557,6 +1557,7 @@ class QuintDashboard extends HTMLElement {
       }
       this._spOpen = false; this._spD = null; this._save(true); this._syncTpl(); this._toast("Saved");
     }
+    else if (a === "icsclose") { this._icSayOv = null; }
     else if (a === "icmclose") { this._icMsg = null; }
     else if (a === "icmgo") { this._icMsg = null; this._nav("settings", { tab: "intercom" }); return; }
     else if (a === "g2close") { this._g2Open = null; }
@@ -2818,9 +2819,9 @@ class QuintDashboard extends HTMLElement {
     window.addEventListener("popstate", this._pop);
   }
   _hOff() { this._hOn = false; clearTimeout(this._exT); if (this._pop) window.removeEventListener("popstate", this._pop); this._pop = null; }
-  _ov() { return !!(this._cam || this._more || this._pers || this._nc || this._dlg || this._sd || this._dsh || this._kdOpen || this._kdImp || this._gpOpen || this._icOpen || this._spOpen || this._g2Open || this._icMsg); }
+  _ov() { return !!(this._cam || this._more || this._pers || this._nc || this._dlg || this._sd || this._dsh || this._kdOpen || this._kdImp || this._gpOpen || this._icOpen || this._spOpen || this._g2Open || this._icMsg || this._icSayOv); }
   _ovClose() {
-    if (this._cam) { this._cam = null; this._camFb = false; } else if (this._more) this._more = false; else if (this._pers) this._pers = false; else if (this._nc) this._nc = false; else if (this._sd) this._sd = null; else if (this._dlg) this._dlg = null; else if (this._dsh) this._dsh = null; else if (this._kdOpen) this._kdOpen = false; else if (this._kdImp) this._kdImp = null; else if (this._gpOpen) this._gpOpen = false; else if (this._icOpen) { this._icOpen = false; this._icDraft = null; } else if (this._spOpen) { this._spOpen = false; this._spD = null; } else if (this._g2Open) this._g2Open = null; else if (this._icMsg) this._icMsg = null;
+    if (this._cam) { this._cam = null; this._camFb = false; } else if (this._more) this._more = false; else if (this._pers) this._pers = false; else if (this._nc) this._nc = false; else if (this._sd) this._sd = null; else if (this._dlg) this._dlg = null; else if (this._dsh) this._dsh = null; else if (this._kdOpen) this._kdOpen = false; else if (this._kdImp) this._kdImp = null; else if (this._gpOpen) this._gpOpen = false; else if (this._icOpen) { this._icOpen = false; this._icDraft = null; } else if (this._spOpen) { this._spOpen = false; this._spD = null; } else if (this._g2Open) this._g2Open = null; else if (this._icMsg) this._icMsg = null; else if (this._icSayOv) this._icSayOv = null;
     this._draw(true);
   }
   _leave() { this._hOff(); try { history.back(); } catch (e) {} }
@@ -2842,7 +2843,7 @@ class QuintDashboard extends HTMLElement {
   _click(e) {
     if (this._mv && this._mv.carry) return this._carryClick(e);
     if (this._sup && Date.now() < this._sup) return;
-    const t = e.composedPath().find((n) => n.dataset && (n.dataset.go || n.dataset.kx || n.dataset.kd || n.dataset.kdov || n.dataset.gpov || n.dataset.icmov || n.dataset.g2ov || n.dataset.spov || n.dataset.icov || n.dataset.grp || n.dataset.sa || n.dataset.sp || n.dataset.sx || n.dataset.ab || n.dataset.more || n.dataset.md || n.dataset.dsh || n.dataset.act || n.dataset.tog || n.dataset.cc || n.dataset.tpl || n.dataset.s || n.dataset.cam || n.dataset.sc !== undefined || n.dataset.ic || n.dataset.pers || n.dataset.h3d || n.dataset.pic || n.dataset.pin || n.dataset.more || n.dataset.ntf || n.dataset.pb || n.dataset.pick || n.dataset.rimgb || n.dataset.um || n.dataset.out));
+    const t = e.composedPath().find((n) => n.dataset && (n.dataset.go || n.dataset.kx || n.dataset.kd || n.dataset.kdov || n.dataset.gpov || n.dataset.icsov || n.dataset.icmov || n.dataset.g2ov || n.dataset.spov || n.dataset.icov || n.dataset.grp || n.dataset.sa || n.dataset.sp || n.dataset.sx || n.dataset.ab || n.dataset.more || n.dataset.md || n.dataset.dsh || n.dataset.act || n.dataset.tog || n.dataset.cc || n.dataset.tpl || n.dataset.s || n.dataset.cam || n.dataset.sc !== undefined || n.dataset.ic || n.dataset.pers || n.dataset.h3d || n.dataset.pic || n.dataset.pin || n.dataset.more || n.dataset.ntf || n.dataset.pb || n.dataset.pick || n.dataset.rimgb || n.dataset.um || n.dataset.out));
     if (!t) return;
     const d = t.dataset;
     if (d.grp) { const i = d.grp.indexOf("|"); return this._grpDo(d.grp.slice(0, i), d.grp.slice(i + 1)); }
@@ -2853,6 +2854,7 @@ class QuintDashboard extends HTMLElement {
     if (d.ab) return this._abKey(d.ab);
     if (d.more && d.more.includes(".")) return this._moreInfo(d.more);   // an entity id has a dot; "open", "close" and "bg" belong to the menu
     if (d.kx) { const [id, fn, ...v] = d.kx.split("|"); return this._kxSet(id, fn, v.join("|")); }
+    if (d.icsov) { if (d.icsov === "bg" && e.composedPath()[0] !== t) return; this._icSayOv = null; return this._draw(true); }
     if (d.icmov) { if (d.icmov === "bg" && e.composedPath()[0] !== t) return; this._icMsg = null; return this._draw(true); }
     if (d.g2ov) { if (d.g2ov === "bg" && e.composedPath()[0] !== t) return; this._g2Open = null; return this._draw(true); }
     if (d.spov) { if (d.spov === "bg" && e.composedPath()[0] !== t) return; this._spOpen = false; this._spD = null; return this._draw(true); }
@@ -3999,18 +4001,19 @@ class QuintDashboard extends HTMLElement {
   }
   _icSayNow(ic, i) {
     const t = this._icPhrases(ic)[i]; if (!t) return;
-    if (!ic.speaker || !ic.tts) return this._toast("Choose the intercom speaker and a voice in Settings → Intercom");
+    if (!ic.speaker || !ic.tts) return this._icNeed(ic, this._icLbl(ic, "speak", "Speak"), "To say this, choose the intercom speaker and a voice in Settings → Intercom → Speak to the visitor.");
     this._h.callService("tts", "speak", { entity_id: ic.tts, media_player_entity_id: ic.speaker, message: t, cache: true }); this._toast("Said: " + t);
   }
   _icAct(v) {
     const [kind, id, x] = v.split("|"), ic = this._ics().find((x) => x.id === id) || this._icList()[0] || {};
     if (kind === "answer") { if (ic.video && ic.video.a) this._run(ic.video); if (ic.camera) { this._cam = ic.camera; this._camFb = false; return this._draw(true); } return this._icNeed(ic, this._icLbl(ic, "answer", "Answer"), "Choose the intercom camera in Settings → Intercom → Camera."); }
     if (kind === "lock") return this._icLock(ic);
-    if (kind === "g2") { if (!this._icG2Ok(ic)) return this._icNeed(ic, this._icLbl(ic, "talk", "Talk"), "Fill in the go2rtc address and the stream name in Settings → Intercom → Two-way talk with go2rtc."); this._g2Open = ic.id; this._cam = null; return this._draw(true); }
+    if (kind === "g2") { if (!this._icG2Ok(ic)) return this._icNeed(ic, this._icLbl(ic, "talk", "Talk"), "Fill in the go2rtc address and the stream name in Settings → Intercom → Two-way talk with go2rtc."); this._g2Open = ic.id; this._cam = null; this._icSayOv = null; return this._draw(true); }
     if (kind === "talk") { if (!this._icG2Ok(ic)) return this._icNeed(ic, this._icLbl(ic, "talk", "Talk"), "Talk opens go2rtc so you can speak to the visitor with your own voice. Fill in the go2rtc address and the stream name in Settings → Intercom → Two-way talk with go2rtc."); this._g2Open = ic.id; this._cam = null; return this._draw(true); }
-    if (kind === "speak" && !(ic.speaker && ic.tts)) { if (this._icG2Ok(ic)) { this._g2Open = ic.id; this._cam = null; return this._draw(true); } return this._icNeed(ic, this._icLbl(ic, "speak", "Speak"), "Speak plays quick spoken replies through the intercom speaker. Choose the speaker and the voice in Settings → Intercom → Speak to the visitor, or fill in go2rtc to speak with your own voice."); }
-    if (kind === "speak" && !ic.camera) { if (this._icG2Ok(ic)) { this._g2Open = ic.id; this._cam = null; return this._draw(true); } return this._icNeed(ic, this._icLbl(ic, "speak", "Speak"), "The quick replies are shown on the big camera. Choose the intercom camera in Settings → Intercom → Camera."); }
-    if (kind === "speak") { if (ic.camera && !this._cam) { this._cam = ic.camera; this._camFb = false; } this._icSay = this._icSay === ic.id ? null : ic.id; return this._draw(true); }
+    if (kind === "speak") {
+      if (!ic.camera) { this._icSayOv = ic.id; return this._draw(true); }   /* no camera: the quick replies open in a window of their own */
+      if (!this._cam) { this._cam = ic.camera; this._camFb = false; } this._icSay = this._icSay === ic.id ? null : ic.id; return this._draw(true);
+    }
     if (kind === "say") { this._icSayNow(ic, +x); return; }
     if (kind === "video") {
       if (ic.video && ic.video.a) this._run(ic.video);
@@ -4115,6 +4118,11 @@ class QuintDashboard extends HTMLElement {
   _icLbl(ic, k, d) { const v = ic && ic.lbl && typeof ic.lbl[k] === "string" ? ic.lbl[k].trim().slice(0, 22) : ""; return this._esc(v || d); }
   /* a button that is not set up yet shows a message window (not a short note) and, for the admin, a way to the settings */
   _icNeed(ic, name, msg) { this._icMsg = { id: ic && ic.id, name: name || "", msg: msg || "" }; this._last = null; this._draw(true); }
+  _icSaySheet() {
+    const ic = this._icSayOv && this._ics().find((x) => x.id === this._icSayOv); if (!ic) return "";
+    const E = (t) => this._esc(t);
+    return `<div class="ov" data-icsov="bg"><div class="dlg"><div class="shd"><span>${this._icLbl(ic, "speak", "Speak")}</span></div><div class="vsay" style="flex-wrap:wrap;justify-content:stretch">${this._icG2Ok(ic) ? `<button class="icb ans" data-ic="g2|${E(ic.id)}">${MIC_I}<span>${this._icLbl(ic, "talk", "Talk")}</span></button>` : ""}${this._icPhrases(ic).map((t, i) => `<button class="icb" data-ic="say|${E(ic.id)}|${i}">${E(t)}</button>`).join("")}</div><div class="btns" style="justify-content:flex-end;margin-top:12px"><button class="pri" data-s="icsclose|1">Close</button></div></div></div>`;
+  }
   _icMsgSheet() {
     const m = this._icMsg; if (!m) return "";
     const E = (t) => this._esc(t);
@@ -4961,7 +4969,7 @@ class QuintDashboard extends HTMLElement {
     const ic = this._icList().find((x) => x.camera === id) || {}, armed = this._arm === "door:" + ic.id;
     const spk = !ic.noSpeak, dr = this._icDoor(ic);
     const vb = [!ic.noAudio && ic.audio && ic.audio.a && `<button class="icb" data-ic="audio|${E(ic.id || "")}">${PHONE_I}<span>${this._icLbl(ic, "audio", "Audio call")}</span></button>`, !ic.noTalk && `<button class="icb" data-ic="talk|${E(ic.id || "")}">${MIC_I}<span>${this._icLbl(ic, "talk", "Talk")}</span></button>`, spk && `<button class="icb ${this._icSay === ic.id ? "armed" : ""}" data-ic="speak|${E(ic.id || "")}">${MIC_I}<span>${this._icLbl(ic, "speak", "Speak")}</span></button>`, !ic.noDoor && this._icDoorCtl(ic, dr, armed)].filter(Boolean);
-    const say = ic.id && spk && this._icSay === ic.id ? `<div class="vsay">${this._icG2Ok(ic) ? `<button class="icb ans" data-ic="g2|${E(ic.id)}">${MIC_I}<span>${this._icLbl(ic, "talk", "Talk")}</span></button>` : ""}${!(ic.speaker && ic.tts) ? "" : this._icPhrases(ic).map((t, i) => `<button class="icb" data-ic="say|${E(ic.id)}|${i}">${E(t)}</button>`).join("")}</div>` : "";
+    const say = ic.id && spk && this._icSay === ic.id ? `<div class="vsay">${this._icG2Ok(ic) ? `<button class="icb ans" data-ic="g2|${E(ic.id)}">${MIC_I}<span>${this._icLbl(ic, "talk", "Talk")}</span></button>` : ""}${this._icPhrases(ic).map((t, i) => `<button class="icb" data-ic="say|${E(ic.id)}|${i}">${E(t)}</button>`).join("")}</div>` : "";
     const ictl = ic.id && vb.length ? `${say}<div class="vic">${vb.join("")}${dr ? `<span class="dst ${dr.open ? "open" : "closed"}" style="align-self:center">Door ${dr.word.toLowerCase()}</span>` : ""}</div>` : "";
     const arrows = cams.length > 1 ? `<button class="ib" data-cam="prev">‹</button><button class="ib" data-cam="next">›</button>` : "";
     return `<div class="camv" data-cam="bg"><div class="vh"><span class="live">Live</span><span class="vt">${E(this._nm(id))}</span><span class="grow"></span>${arrows}<button class="ib" data-cam="close">✕</button></div><div class="vb">${this._haOn() && !this._camFb && !(this._haBad || new Set()).has(id) ? this._haHost(id, false, snap) : ""}${this._haOn() && !this._camFb && !(this._haBad || new Set()).has(id) ? "" : `<img class="camx" data-cam="keep" data-src="${stream}" data-snap="${snap}" style="background:#000 url('${E(snap)}') center/contain no-repeat" src="${this._camFb ? snap : stream}">`}</div>${ictl}<div class="vf">${cams.map((i) => `<button class="cc2 ${i === id ? "on" : ""}" data-id="cc:${i}" data-cam="${i}">${E(this._nm(i))}</button>`).join("")}</div></div>`;
@@ -6089,7 +6097,7 @@ class QuintDashboard extends HTMLElement {
     const cr = this._credit(), adm = this._admin();
     const sy = this.scrollTop;
     const vk = JSON.stringify(V), changed = this._vk !== vk;
-    const html = `<div class="bgl"><i></i></div><div class="app${p === "h3edit" ? " ed" : ""}${p === "home" && this._h3dImm() ? " imm" : ""}${p === "home" && this._h3dPImm() ? " pim" : ""}">${phone ? pbar : `<button class="gb nbell tbell" data-ntf="open" title="Notifications">${BELL_I}${this._nList().some((x) => !x.read) ? `<span class="nbd">${this._nList().filter((x) => !x.read).length > 9 ? "9+" : this._nList().filter((x) => !x.read).length}</span>` : ""}</button>`}<main class="${changed ? "anim" : ""}">${body}</main>${phone ? "" : `<nav><div class="tabs2">${tabs}</div><div class="nr">${cr ? `<span class="cr">${cr}</span>` : ""}<button class="gb" data-pers="open" title="Background">${PALETTE_I}</button><button class="gb" data-go='{"p":"settings"}' title="Settings">${GEAR_I}</button></div></nav>`}</div>${more}${this._dialog()}${this._secPad()}${this._secAddDlg()}${this._abDlg()}${this._scDialog()}${this._persDialog()}${this._devSheet()}${this._kdSheet()}${this._gpSheet()}${this._icSheet()}${this._spSheet()}${this._g2Sheet()}${this._icMsgSheet()}${this._ntfPanel()}${this._camView()}`;
+    const html = `<div class="bgl"><i></i></div><div class="app${p === "h3edit" ? " ed" : ""}${p === "home" && this._h3dImm() ? " imm" : ""}${p === "home" && this._h3dPImm() ? " pim" : ""}">${phone ? pbar : `<button class="gb nbell tbell" data-ntf="open" title="Notifications">${BELL_I}${this._nList().some((x) => !x.read) ? `<span class="nbd">${this._nList().filter((x) => !x.read).length > 9 ? "9+" : this._nList().filter((x) => !x.read).length}</span>` : ""}</button>`}<main class="${changed ? "anim" : ""}">${body}</main>${phone ? "" : `<nav><div class="tabs2">${tabs}</div><div class="nr">${cr ? `<span class="cr">${cr}</span>` : ""}<button class="gb" data-pers="open" title="Background">${PALETTE_I}</button><button class="gb" data-go='{"p":"settings"}' title="Settings">${GEAR_I}</button></div></nav>`}</div>${more}${this._dialog()}${this._secPad()}${this._secAddDlg()}${this._abDlg()}${this._scDialog()}${this._persDialog()}${this._devSheet()}${this._kdSheet()}${this._gpSheet()}${this._icSheet()}${this._spSheet()}${this._g2Sheet()}${this._icSaySheet()}${this._icMsgSheet()}${this._ntfPanel()}${this._camView()}`;
     if (html === this._last) { Object.values(this._lvc || {}).forEach((e) => (e.hass = this._h)); Object.values(this._h3el || {}).forEach((e) => (e.hass = this._h)); if (this._h3panel) this._h3panel.hass = this._h; if (this._h3dNeedsFit()) this._mountLv(); return; }
     this._last = html; this._vk = vk;
     const tpl = document.createElement("template");
