@@ -108,7 +108,7 @@ const SEC_BS = ["door", "window", "opening", "garage_door", "lock", "occupancy",
 const OFF = ["off", "unavailable", "unknown", "standby", "closed", "locked", "idle"];
 const KEY = "quint_cfg";
 const KD_MAX = 1000;   /* KNX devices that can be saved (the server keeps the same number) */
-const VER = "1.100.0";
+const VER = "1.100.1";
 const HOLD_MS = 1000;
 // z = how much a tile and its contents are scaled, m = how wide its column is (small sizes keep a little more room so the text still fits)
 const BELL_I = ic('<path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/>');
@@ -1322,11 +1322,10 @@ class QuintDashboard extends HTMLElement {
   _tileSndApply() {
     const vs = this._tileVideos(); if (!vs.length || !this._tileSndPref()) return;
     vs.forEach((v) => {
-      if (!(v.muted || v.volume === 0)) return;
-      v.muted = false; v.volume = 1;
-      try { const pr = v.play(); if (pr && pr.catch) pr.catch(() => { v.muted = true; try { v.play().catch(() => {}); } catch (e) {} if (!this._tileBlk) { this._tileBlk = true; this._last = null; this._draw(true); } }); } catch (e) {}
+      if (this._vOn(v)) return;
+      this._vSet(v, true, () => { if (!this._tileBlk) { this._tileBlk = true; this._last = null; this._draw(true); } });
     });
-    if (this._tileBlk && vs.every((v) => !v.muted && !v.paused)) { this._tileBlk = false; this._tileBlkClr = Date.now(); this._last = null; this._draw(true); }
+    if (this._tileBlk && vs.every((v) => this._vOn(v) && !v.paused)) { this._tileBlk = false; this._tileBlkClr = Date.now(); this._last = null; this._draw(true); }
   }
   _tileSndToggle() {
     const blk = this._tileBlk || Date.now() - (this._tileBlkClr || 0) < 700;   // the tap itself may just have switched the sound on
@@ -1337,12 +1336,43 @@ class QuintDashboard extends HTMLElement {
   }
   _camSndPref() { try { const v = localStorage.getItem("quint_camsnd"); if (v === "1" || v === "0") return v === "1"; } catch (e) {} return !(this._c.snd && this._c.snd.cam === false); }
   _camVideo() { const w = this.shadowRoot && this.shadowRoot.querySelector(".camv video[data-cvv]"); if (w) return w; const h = this.shadowRoot && this.shadowRoot.querySelector(".camv .hav[data-ha]"); return h ? this._deep(h, "video") : null; }
+  /* the Home Assistant app (Android WebView) often keeps a video silent even after a tap; there the sound is sent through the page's own audio engine, which the first tap has already switched on */
+  _isApp() { try { return /Home ?Assistant|;\s?wv\)/i.test(navigator.userAgent || "") || !!window.externalApp || !!(window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.getExternalAuth); } catch (e) { return false; } }
+  _vRoute(v, on) {
+    try {
+      const A = window.AudioContext || window.webkitAudioContext; if (!A || !v) return false;
+      this._audioUnlock(); const ac = this._ac; if (!ac) return false;
+      if (ac.state !== "running") { try { const pr = ac.resume(); if (pr && pr.catch) pr.catch(() => {}); } catch (e) {} if (ac.state !== "running") return false; }
+      let r = v.__qr; const st = v.srcObject;
+      if (r && r.kind === "stream" && r.st !== st) { try { r.src.disconnect(); } catch (e) {} r = v.__qr = null; }
+      if (!r) {
+        r = { };
+        if (st && st.getAudioTracks) { const tr = st.getAudioTracks(); if (!tr.length) return false; r.kind = "stream"; r.st = st; r.src = ac.createMediaStreamSource(new MediaStream(tr)); }
+        else { if (!on) return false; r.kind = "el"; r.src = ac.createMediaElementSource(v); }
+        r.g = ac.createGain(); r.src.connect(r.g); r.g.connect(ac.destination); v.__qr = r;
+      }
+      r.g.gain.value = on ? 1 : 0;
+      if (r.kind === "stream") v.muted = true; else { v.muted = false; v.volume = 1; }
+      if (on && v.paused) { try { const pr = v.play(); if (pr && pr.catch) pr.catch(() => {}); } catch (e) {} }
+      return true;
+    } catch (e) { return false; }
+  }
+  _vOn(v) { /* true when sound is on for this picture */
+    if (v.__qr && v.__qr.g && v.__qr.g.gain.value > 0 && this._ac && this._ac.state === "running") return true;
+    return !(v.muted || v.volume === 0);
+  }
+  _vSet(v, on, cb) {
+    if (!on) { if (v.__qr) this._vRoute(v, false); v.muted = true; return; }
+    if (this._isApp() && this._vRoute(v, true)) return;
+    v.muted = false; v.volume = 1;
+    try { const pr = v.play(); if (pr && pr.catch) pr.catch(() => { if (this._vRoute(v, true)) return; v.muted = true; try { v.play().catch(() => {}); } catch (e) {} if (cb) cb(); }); } catch (e) {}
+  }
   _camSndApply() {
     const v = this._camVideo(); if (!v) return;
-    if (!this._camSndPref()) { if (!v.muted) v.muted = true; return; }
-    if (v.muted || v.volume === 0) {
-      v.muted = false; v.volume = 1;
-      try { const pr = v.play(); if (pr && pr.catch) pr.catch(() => { v.muted = true; try { v.play().catch(() => {}); } catch (e) {} if (!this._camBlk) { this._camBlk = true; this._last = null; this._draw(true); } }); } catch (e) {}
+    if (!this._camSndPref()) { if (this._vOn(v)) this._vSet(v, false); return; }
+    if (!this._vOn(v)) {
+      this._vSet(v, true, () => { if (!this._camBlk) { this._camBlk = true; this._last = null; this._draw(true); } });
+      if (this._vOn(v) && this._camBlk) { this._camBlk = false; this._last = null; this._draw(true); }
     } else if (this._camBlk) { this._camBlk = false; this._last = null; this._draw(true); }
   }
   /* a tap anywhere while the camera or the Live window is open: the phone allows sound inside a tap, so a muted picture is switched to sound now */
@@ -1351,9 +1381,10 @@ class QuintDashboard extends HTMLElement {
       if (!this._cam && this._tileSndPref()) this._tileSndApply();
       if (this._g2Open && this._g2S && this._g2S.snd === false) { this._g2Snd(); }
       if (!this._cam || !this._camSndPref()) return;
-      const v = this._camVideo(); if (!v || !(v.muted || v.paused)) return;
+      const v = this._camVideo(); if (!v || !(!this._vOn(v) || v.paused)) return;
+      if (this._isApp() && this._vRoute(v, true)) { if (this._camBlk) { this._camBlk = false; this._last = null; this._draw(true); } return; }
       v.muted = false; v.volume = 1;
-      const pr = v.play(); if (pr && pr.then) pr.then(() => { if (this._camBlk && !v.muted) { this._camBlk = false; this._last = null; this._draw(true); } }, () => { v.muted = true; try { v.play().catch(() => {}); } catch (e) {} });
+      const pr = v.play(); if (pr && pr.then) pr.then(() => { if (this._camBlk && !v.muted) { this._camBlk = false; this._last = null; this._draw(true); } }, () => { if (this._vRoute(v, true)) { this._camBlk = false; this._last = null; this._draw(true); return; } v.muted = true; try { v.play().catch(() => {}); } catch (e) {} });
     } catch (e) {}
   }
   _camSndTick() { if (!this._cam) { this._camBlk = false; this._camAud = ""; this._camNoA = 0; return; } if (!this._camBlk) this._camSndApply(); this._camAudChk(); }
@@ -1362,7 +1393,7 @@ class QuintDashboard extends HTMLElement {
     const v = this._camVideo(); let msg = "";
     if (v && this._camSndPref()) {
       if (this._camBlk) msg = "Tap the speaker button for sound";
-      else if (v.readyState >= 2 && !v.paused && v.currentTime > 3 && !v.muted) {
+      else if (v.readyState >= 2 && !v.paused && v.currentTime > 3 && this._vOn(v)) {
         let none = false; const st = v.srcObject;
         if (st && st.getAudioTracks) none = st.getAudioTracks().length === 0;
         else if (typeof v.webkitAudioDecodedByteCount === "number") none = v.webkitAudioDecodedByteCount === 0;
@@ -1377,7 +1408,7 @@ class QuintDashboard extends HTMLElement {
     try { localStorage.setItem("quint_camsnd", on ? "1" : "0"); } catch (e) {}
     this._camBlk = false;
     const v = this._camVideo();
-    if (v) { if (on) { v.muted = false; v.volume = 1; try { const pr = v.play(); if (pr && pr.catch) pr.catch(() => {}); } catch (e) {} } else v.muted = true; }
+    if (v) { if (on) { if (!(this._isApp() && this._vRoute(v, true))) { v.muted = false; v.volume = 1; try { const pr = v.play(); if (pr && pr.catch) pr.catch(() => { this._vRoute(v, true); }); } catch (e) {} } } else this._vSet(v, false); }
     this._last = null; this._draw(true);
   }
   _haWatch(h, id, lim) {
