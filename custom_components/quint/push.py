@@ -19,8 +19,11 @@ from .const import DOMAIN
 from .push_rules import (
     classify_change,
     clean_push,
+    bell_alert,
+    bell_map,
     in_quiet,
     is_open_entity,
+    is_ring,
     left_open,
     offline,
     persistent,
@@ -46,11 +49,13 @@ class QuintPush:
         self._off: dict[str, list] = {}
         self._seen: dict[str, float] = {}     # alert key -> last sent
         self._quiet_until = 0.0
+        self._bells: dict[str, str] = {}
         self._unsubs: list = []
 
     # ---------- life cycle ----------
     async def async_start(self) -> None:
         self._cfg = await self._config_store.async_load() or {}
+        self._bells = bell_map(self._cfg.get("intercoms"))
         self._log = await self._log_store.async_load() or []
         if not isinstance(self._log, list):
             self._log = []
@@ -87,6 +92,7 @@ class QuintPush:
 
     async def async_refresh(self) -> None:
         self._cfg = await self._config_store.async_load() or {}
+        self._bells = bell_map(self._cfg.get("intercoms"))
 
     def log(self) -> list[dict[str, Any]]:
         return list(self._log)
@@ -115,7 +121,12 @@ class QuintPush:
             return
         now = time.time()
         self._track_state(new.entity_id, new.state, new.attributes, now)
-        if old is None or old.state == new.state or now < self._quiet_until:
+        if old is None or now < self._quiet_until:
+            return
+        if new.entity_id in self._bells and is_ring(new.entity_id, old.state, new.state):
+            self._send_soon(bell_alert(new.entity_id, self._bells[new.entity_id]))
+            return
+        if old.state == new.state:
             return
         if self._hidden(new.entity_id, new.attributes):
             return
@@ -162,7 +173,7 @@ class QuintPush:
                 return 0
             key = f"{alert['type']}:{alert.get('ent') or alert['title']}"
             now = time.time()
-            if now - self._seen.get(key, 0) < (86400 if alert.get("day") else 60):
+            if now - self._seen.get(key, 0) < (86400 if alert.get("day") else 15 if alert.get("ring") else 60):
                 return 0
             self._seen[key] = now
             await self._remember(alert)
@@ -170,15 +181,17 @@ class QuintPush:
                 return 0
         else:
             key = "test"
+        # Android keeps the sound settings of a channel from the first time it was made, so the channels have their own names
         data: dict[str, Any] = {
-            "tag": key, "group": "quint", "url": PANEL_URL, "clickAction": PANEL_URL, "ttl": 0, "priority": "high",
-            "channel": "Quint alarm" if alert.get("crit") else "Quint",
+            "tag": key, "group": "quint", "url": PANEL_URL, "clickAction": PANEL_URL, "ttl": 0, "priority": "high", "importance": "high",
+            "channel": "Quint alarm" if alert.get("crit") else "Quint doorbell" if alert.get("ring") else "Quint alerts",
         }
+        if alert.get("ring"):
+            data["vibrationPattern"] = "0, 300, 150, 300, 150, 300"
         if alert.get("crit"):
-            data["importance"] = "high"
             data["push"] = {"interruption-level": "critical", "sound": {"name": "default", "critical": 1, "volume": 1.0}}
         else:
-            data["push"] = {"interruption-level": "active"}
+            data["push"] = {"interruption-level": "time-sensitive" if alert.get("ring") else "active"}
         sent = 0
         for target in self.settings()["targets"]:
             if not self.hass.services.has_service("notify", target):

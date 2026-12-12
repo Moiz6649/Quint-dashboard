@@ -7,8 +7,9 @@ from __future__ import annotations
 
 from typing import Any
 
-NT_TYPES = ("alarm", "safety", "open", "unlock", "motion", "offline", "battery", "ha")
-NT_DEFAULT_ON = {"alarm": True, "safety": True, "open": True, "unlock": False, "motion": False, "offline": False, "battery": True, "ha": True}
+NT_TYPES = ("alarm", "safety", "open", "unlock", "motion", "offline", "battery", "ha", "doorbell")
+NT_DEFAULT_ON = {"alarm": True, "safety": True, "open": True, "unlock": False, "motion": False, "offline": False, "battery": True, "ha": True, "doorbell": True}
+RING_ON = ("on", "ringing", "pressed", "true")
 NT_SAFE = {
     "smoke": "Smoke detected",
     "gas": "Gas detected",
@@ -89,6 +90,32 @@ def classify_change(entity_id: str, old: str, new: str, attrs: dict[str, Any], o
         if 0 <= v < 15 and not (ov is not None and ov < 15):
             return {"type": "battery", "ent": entity_id, "title": "Low battery", "msg": f"{nm} · {round(v)}%", "day": True}
     return None
+
+
+def bell_map(intercoms: Any) -> dict[str, str]:
+    """The doorbell entities of the intercoms set up in Quint: {entity id: intercom name}."""
+    out: dict[str, str] = {}
+    if isinstance(intercoms, list):
+        for ic in intercoms[:20]:
+            if not isinstance(ic, dict):
+                continue
+            eid = str(ic.get("bell") or "").strip().lower()
+            if len(eid) <= 120 and "." in eid and eid.replace(".", "").replace("_", "").isalnum():
+                out[eid] = str(ic.get("name") or "Intercom")[:60]
+    return out
+
+
+def is_ring(entity_id: str, old: str, new: str) -> bool:
+    """Did the doorbell just ring? A binary sensor turning on, or an event entity getting a new time stamp."""
+    if new in ("unavailable", "unknown", "") or old in ("unavailable",):
+        return False
+    if domain(entity_id) == "event":
+        return new != old
+    return new in RING_ON and old not in RING_ON
+
+
+def bell_alert(entity_id: str, name: str) -> dict[str, Any]:
+    return {"type": "doorbell", "ent": "bell:" + entity_id, "title": "Doorbell", "msg": f"{name} is ringing", "ring": True}
 
 
 def left_open(entity_id: str, attrs: dict[str, Any], minutes: int) -> dict[str, Any]:

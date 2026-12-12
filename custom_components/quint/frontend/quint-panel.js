@@ -108,7 +108,7 @@ const SEC_BS = ["door", "window", "opening", "garage_door", "lock", "occupancy",
 const OFF = ["off", "unavailable", "unknown", "standby", "closed", "locked", "idle"];
 const KEY = "quint_cfg";
 const KD_MAX = 1000;   /* KNX devices that can be saved (the server keeps the same number) */
-const VER = "1.97.1";
+const VER = "1.98.0";
 const HOLD_MS = 1000;
 // z = how much a tile and its contents are scaled, m = how wide its column is (small sizes keep a little more room so the text still fits)
 const BELL_I = ic('<path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/>');
@@ -121,6 +121,7 @@ const NT = {
   offline: { n: "Device offline", d: "a device stops answering for 2 minutes", on: false },
   battery: { n: "Low battery", d: "a battery falls below 15%", on: true },
   ha: { n: "Home Assistant messages", d: "messages from automations and Home Assistant", on: true },
+  doorbell: { n: "Doorbell", d: "when someone rings an intercom. Needs the doorbell sensor of the intercom (Settings → Intercom)", on: true },
 };
 const NT_SAFE = { smoke: "Smoke detected", gas: "Gas detected", carbon_monoxide: "Carbon monoxide detected", moisture: "Water leak", heat: "Heat alert", safety: "Safety alert", tamper: "" };
 const TZ_AUTO = { phone: 0.92, tablet: 0.96, desktop: 1 };   // the size nobody picked: a little smaller on small screens
@@ -1279,9 +1280,10 @@ class QuintDashboard extends HTMLElement {
     try { if (this._cvpc) { this._cvpc.ontrack = null; this._cvpc.onconnectionstatechange = null; this._cvpc.close(); } } catch (e) {}
     try { if (this._cvun) this._cvun(); } catch (e) {}
     try { const v = this.shadowRoot && this.shadowRoot.querySelector("video[data-cvv]"); if (v) v.srcObject = null; } catch (e) {}
-    this._cvpc = null; this._cvun = null; this._cvstream = null; this._cvKey = null; this._cvSt = "";
+    this._cvpc = null; this._cvun = null; this._cvstream = null; this._cvKey = null; this._cvMsg = "";
   }
-  _cvSet(t) { this._cvSt = t; const e = this.shadowRoot && this.shadowRoot.querySelector(".cvst"); if (e) e.textContent = t; }
+  _cvSet(t) { this._cvMsg = t; this._cvShow(); }
+  _cvShow() { const e = this.shadowRoot && this.shadowRoot.querySelector(".camv .cvst"); if (e) e.textContent = this._cvMsg || this._camAud || ""; }
   _cvBind() {
     const v = this.shadowRoot && this.shadowRoot.querySelector("video[data-cvv]");
     if (!v || !this._cvstream || v.srcObject === this._cvstream) return;
@@ -1334,7 +1336,22 @@ class QuintDashboard extends HTMLElement {
       const pr = v.play(); if (pr && pr.then) pr.then(() => { if (this._camBlk && !v.muted) { this._camBlk = false; this._last = null; this._draw(true); } }, () => { v.muted = true; try { v.play().catch(() => {}); } catch (e) {} });
     } catch (e) {}
   }
-  _camSndTick() { if (!this._cam) { this._camBlk = false; return; } if (this._camBlk) return; this._camSndApply(); }
+  _camSndTick() { if (!this._cam) { this._camBlk = false; this._camAud = ""; this._camNoA = 0; return; } if (!this._camBlk) this._camSndApply(); this._camAudChk(); }
+  /* tells why there is no sound: the phone waits for a tap, or the camera sends no audio at all to Home Assistant */
+  _camAudChk() {
+    const v = this._camVideo(); let msg = "";
+    if (v && this._camSndPref()) {
+      if (this._camBlk) msg = "Tap the speaker button for sound";
+      else if (v.readyState >= 2 && !v.paused && v.currentTime > 3 && !v.muted) {
+        let none = false; const st = v.srcObject;
+        if (st && st.getAudioTracks) none = st.getAudioTracks().length === 0;
+        else if (typeof v.webkitAudioDecodedByteCount === "number") none = v.webkitAudioDecodedByteCount === 0;
+        this._camNoA = none ? (this._camNoA || 0) + 1 : 0;
+        if (this._camNoA >= 3) msg = "No sound: this camera is not sending audio to Home Assistant";
+      }
+    }
+    if (msg !== (this._camAud || "")) { this._camAud = msg; this._cvShow(); }
+  }
   _camSndToggle() {
     const on = !(this._camSndPref() && !this._camBlk);
     try { localStorage.setItem("quint_camsnd", on ? "1" : "0"); } catch (e) {}
@@ -3506,7 +3523,7 @@ class QuintDashboard extends HTMLElement {
     const p = { on: false, targets: [], ...(this._c.push || {}) }, pi = this._pushInfo();
     const names = pi.phones.map((n) => `<button class="sbtn ${p.targets.includes(n) ? "pri2" : ""}" data-s="push|t|${n}">${p.targets.includes(n) ? "✓ " : ""}${this._esc(n.replace(/^mobile_app_/, "").replace(/_/g, " "))}</button>`).join("");
     return sec("Phone notifications", "the same alerts on the Home Assistant mobile app, even when Quint is closed",
-      row("Send alerts to phones", "alarm, smoke, leaks, doors left open, low batteries and Home Assistant messages, as chosen above (quiet hours apply; alarm and smoke alerts still ring)", tg(p.on, `data-s="push|on|${p.on ? 0 : 1}"`)) +
+      row("Send alerts to phones", "alarm, smoke, leaks, doorbell, doors left open, low batteries and Home Assistant messages, as chosen above (quiet hours apply; alarm and smoke alerts still ring)", tg(p.on, `data-s="push|on|${p.on ? 0 : 1}"`)) +
       (p.on ? row("Which phones", pi.loading ? "looking for phones…" : pi.phones.length ? "every phone with the Home Assistant app that is signed in to this Home Assistant" : "No phone with the Home Assistant app was found. Install the app, sign in and allow notifications, then reload this page", `<div class="chks" style="display:flex;flex-wrap:wrap;gap:10px">${names}</div>`) +
         row("Try it", "sends a test alert to the phones you ticked. It saves your settings first", `<button class="sbtn" data-s="pushtest|" ${p.targets.length ? "" : "disabled"}>Send to phones</button>`) : ""));
   }
@@ -5177,7 +5194,7 @@ class QuintDashboard extends HTMLElement {
     const haLive = this._haOn() && !this._camFb && !(this._haBad || new Set()).has(id), sOn = this._camSndPref() && !this._camBlk;
     const snd = haLive || rtc ? `<button class="ib" data-s="camsnd|1" title="${sOn ? "Sound on" : "Turn sound on"}" aria-label="${sOn ? "Sound on" : "Turn sound on"}">${sOn ? VOL_I : VMUTE_I}</button>` : "";
     const arrows = cams.length > 1 ? `<button class="ib" data-cam="prev">‹</button><button class="ib" data-cam="next">›</button>` : "";
-    return `<div class="camv" data-cam="bg"><div class="vh"><span class="live">Live</span><span class="vt">${E(this._nm(id))}</span><span class="grow"></span>${snd}${arrows}<button class="ib" data-cam="close">✕</button></div><div class="vb">${rtc ? `<video class="cvv" data-cvv="1" data-id="cvv:${E(id)}" data-hl="1" data-cam="keep" autoplay playsinline style="background:#000 url('${E(snap)}') center/contain no-repeat"></video><div class="cvst">${E(this._cvSt || "")}</div>` : ""}${!rtc && this._haOn() && !this._camFb && !(this._haBad || new Set()).has(id) ? this._haHost(id, false, snap) : ""}${rtc || (this._haOn() && !this._camFb && !(this._haBad || new Set()).has(id)) ? "" : `<img class="camx" data-cam="keep" data-src="${stream}" data-snap="${snap}" style="background:#000 url('${E(snap)}') center/contain no-repeat" src="${this._camFb ? snap : stream}">`}</div>${ictl}<div class="vf">${cams.map((i) => `<button class="cc2 ${i === id ? "on" : ""}" data-id="cc:${i}" data-cam="${i}">${E(this._nm(i))}</button>`).join("")}</div></div>`;
+    return `<div class="camv" data-cam="bg"><div class="vh"><span class="live">Live</span><span class="vt">${E(this._nm(id))}</span><span class="grow"></span>${snd}${arrows}<button class="ib" data-cam="close">✕</button></div><div class="vb">${rtc ? `<video class="cvv" data-cvv="1" data-id="cvv:${E(id)}" data-hl="1" data-cam="keep" autoplay playsinline style="background:#000 url('${E(snap)}') center/contain no-repeat"></video>` : ""}${!rtc && this._haOn() && !this._camFb && !(this._haBad || new Set()).has(id) ? this._haHost(id, false, snap) : ""}${rtc || (this._haOn() && !this._camFb && !(this._haBad || new Set()).has(id)) ? "" : `<img class="camx" data-cam="keep" data-src="${stream}" data-snap="${snap}" style="background:#000 url('${E(snap)}') center/contain no-repeat" src="${this._camFb ? snap : stream}">`}<div class="cvst">${E(this._cvMsg || this._camAud || "")}</div></div>${ictl}<div class="vf">${cams.map((i) => `<button class="cc2 ${i === id ? "on" : ""}" data-id="cc:${i}" data-cam="${i}">${E(this._nm(i))}</button>`).join("")}</div></div>`;
   }
   _roomsPage() {
     const s = this._v.svc;
