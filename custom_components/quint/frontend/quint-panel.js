@@ -107,7 +107,7 @@ const SEC_BS = ["door", "window", "opening", "garage_door", "lock", "occupancy",
 const OFF = ["off", "unavailable", "unknown", "standby", "closed", "locked", "idle"];
 const KEY = "quint_cfg";
 const KD_MAX = 1000;   /* KNX devices that can be saved (the server keeps the same number) */
-const VER = "1.94.0";
+const VER = "1.94.1";
 const HOLD_MS = 1000;
 // z = how much a tile and its contents are scaled, m = how wide its column is (small sizes keep a little more room so the text still fits)
 const BELL_I = ic('<path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/>');
@@ -512,7 +512,7 @@ ha-icon{--mdc-icon-size:24px;display:inline-flex}.tpl{cursor:pointer;min-height:
 .rg{color:var(--ok);font-weight:700;animation:blink 1s steps(2) infinite}@keyframes blink{50%{opacity:.35}}
 .bc.icm .cvw{min-height:150px}
 .bigic .cvw{min-height:340px}
-.almr{display:flex;gap:10px;margin-top:14px}.almr button{flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;padding:16px 8px;border-radius:16px;background:rgba(255,255,255,.06);border:1px solid var(--bd);color:#eef2fa;font-size:13px;cursor:pointer;min-width:0}.almr button i{font-style:normal;display:flex}.almr button i svg{width:22px;height:22px}.almr button.on{background:#e8c98a;color:#141c2e;font-weight:600}.almr button:disabled{opacity:.5;cursor:default}.g2f{width:100%;height:min(62vh,520px);border:0;border-radius:12px;background:#000;display:block}.icdlg{max-height:92vh;overflow:auto}.icdlg>.btns:last-child{position:sticky;bottom:-1px;background:#141c2e;padding:12px 0 4px;margin-top:12px;z-index:2}.icm.icg{display:flex;flex-direction:column;min-width:0;overflow:hidden}.icg .cvw{flex:1 1 auto;min-height:140px;aspect-ratio:auto}.icg .icr{flex:none}.ictalk{padding:8px 0 0}.ictk{font-size:12px;opacity:.8;padding:6px 2px}.pic{margin:0 0 12px}.pic .icm{display:block}.vic{display:flex;gap:10px;justify-content:center;padding:0 20px 6px}.vic .icb{flex-direction:row;gap:8px;padding:11px 20px;font-size:13px}
+.almr{display:flex;gap:10px;margin-top:14px}.almr button{flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;padding:16px 8px;border-radius:16px;background:rgba(255,255,255,.06);border:1px solid var(--bd);color:#eef2fa;font-size:13px;cursor:pointer;min-width:0}.almr button i{font-style:normal;display:flex}.almr button i svg{width:22px;height:22px}.almr button.on{background:#e8c98a;color:#141c2e;font-weight:600}.almr button:disabled{opacity:.5;cursor:default}.icsb{display:flex;gap:8px;margin-top:10px;width:100%}.icsb input{flex:1;min-width:0;padding:11px 12px;border-radius:12px;background:rgba(255,255,255,.06);border:1px solid var(--bd);color:#eef2fa;font-size:14px}.icsb button{flex:none;padding:0 18px;border-radius:12px}.vsay .icsb{flex-basis:100%}.g2f{width:100%;height:min(62vh,520px);border:0;border-radius:12px;background:#000;display:block}.icdlg{max-height:92vh;overflow:auto}.icdlg>.btns:last-child{position:sticky;bottom:-1px;background:#141c2e;padding:12px 0 4px;margin-top:12px;z-index:2}.icm.icg{display:flex;flex-direction:column;min-width:0;overflow:hidden}.icg .cvw{flex:1 1 auto;min-height:140px;aspect-ratio:auto}.icg .icr{flex:none}.ictalk{padding:8px 0 0}.ictk{font-size:12px;opacity:.8;padding:6px 2px}.pic{margin:0 0 12px}.pic .icm{display:block}.vic{display:flex;gap:10px;justify-content:center;padding:0 20px 6px}.vic .icb{flex-direction:row;gap:8px;padding:11px 20px;font-size:13px}
 /* ===== scenes ===== */
 .capr{display:flex;justify-content:space-between;align-items:center}
 .caps{display:flex;gap:6px}
@@ -921,6 +921,7 @@ class QuintDashboard extends HTMLElement {
     R.addEventListener("pointercancel", () => { if (!this._wup()) this._pcancel(); });
     R.addEventListener("input", (e) => this._input(e));
     R.addEventListener("touchmove", (e) => { if (this._mv && !this._mv.carry) e.preventDefault(); }, { passive: false });
+    R.addEventListener("keydown", (e) => { const t = e.composedPath()[0]; if (e.key === "Enter" && t && t.dataset && t.dataset.icsayin) { e.preventDefault(); this._icAct("saytxt|" + t.dataset.icsayin); } });
     R.addEventListener("contextmenu", (e) => { if (this._hold || this._mv) e.preventDefault(); });
     R.addEventListener("load", (e) => { const t = e.target; if (t && t.classList && t.classList.contains("camx")) t.dataset.ok = "1"; }, true);
     R.addEventListener("error", (e) => { const t = e.target; if (t && t.classList && t.classList.contains("camx") && !this._camFb) { this._camFb = true; if (t.dataset.snap) t.src = t.dataset.snap; } if (t && t.classList && t.classList.contains("wallx") && t.dataset.wid) { (this._wallFb = this._wallFb || new Set()).add(t.dataset.wid); this._last = null; this._draw(true); } }, true);
@@ -1559,6 +1560,7 @@ class QuintDashboard extends HTMLElement {
     }
     else if (a === "icsclose") { this._icSayOv = null; }
     else if (a === "icmclose") { this._icMsg = null; }
+    else if (a === "ictest") { const ic = this._icCur(); if (!ic) return; if (!ic.speaker || !ic.tts) { this._toast("Choose the speaker and the voice first"); return; } this._icSpeak(ic, "This is a test message from Quint."); return; }
     else if (a === "icmgo") { this._icMsg = null; this._nav("settings", { tab: "intercom" }); return; }
     else if (a === "g2close") { this._g2Stop(); this._g2Open = null; }
     else if (a === "g2mic") { this._g2Mute(); return; }
@@ -4000,10 +4002,17 @@ class QuintDashboard extends HTMLElement {
     if (this._h.states[a] && d === "cover") { this._h.callService("cover", "close_cover", { entity_id: a }); this._toast("Closing…"); return; }
     if (this._run({ ...(ic.lock || {}), a })) this._toast("Locking…");
   }
-  _icSayNow(ic, i) {
-    const t = this._icPhrases(ic)[i]; if (!t) return;
-    if (!ic.speaker || !ic.tts) return this._icNeed(ic, this._icLbl(ic, "speak", "Speak"), "To say this, choose the intercom speaker and a voice in Settings → Intercom → Speak to the visitor.");
-    this._h.callService("tts", "speak", { entity_id: ic.tts, media_player_entity_id: ic.speaker, message: t, cache: true }); this._toast("Said: " + t);
+  _icSayNow(ic, i) { const t = this._icPhrases(ic)[i]; if (t) this._icSpeak(ic, t); }
+  /* send a spoken message to the speaker of the door station: a Home Assistant voice (tts) says it on the speaker (media_player) */
+  _icSpeak(ic, text) {
+    const t = String(text || "").trim(); if (!t) return;
+    if (!ic.speaker || !ic.tts) return this._icNeed(ic, this._icLbl(ic, "speak", "Speak"), "To say this, choose the door station speaker and a voice in Settings → Intercom → Speak to the visitor.");
+    const d = { entity_id: ic.tts, media_player_entity_id: ic.speaker, message: t, cache: true }; const l = String(ic.lang || "").trim(); if (l) d.language = l;
+    this._h.callService("tts", "speak", d); this._toast("Said: " + t);
+  }
+  _icSayBox(ic) {
+    const E = (t) => this._esc(t);
+    return `<div class="icsb"><input type="text" data-icsayin="${E(ic.id)}" maxlength="200" placeholder="Type a message for the door station speaker"><button class="pri" data-ic="saytxt|${E(ic.id)}">Send</button></div>`;
   }
   _icAct(v) {
     const [kind, id, x] = v.split("|"), ic = this._ics().find((x) => x.id === id) || this._icList()[0] || {};
@@ -4016,6 +4025,7 @@ class QuintDashboard extends HTMLElement {
       if (!this._cam) { this._cam = ic.camera; this._camFb = false; } this._icSay = this._icSay === ic.id ? null : ic.id; return this._draw(true);
     }
     if (kind === "say") { this._icSayNow(ic, +x); return; }
+    if (kind === "saytxt") { const inp = [...this.shadowRoot.querySelectorAll("[data-icsayin]")].find((n) => n.dataset.icsayin === String(id)); if (!inp || !inp.value.trim()) return; const t = inp.value; this._icSpeak(ic, t); inp.value = ""; return; }
     if (kind === "video") {
       if (ic.video && ic.video.a) this._run(ic.video);
       if (ic.camera) { this._cam = ic.camera; this._camFb = false; return this._draw(true); }
@@ -4126,6 +4136,8 @@ class QuintDashboard extends HTMLElement {
   /* the settings of one intercom, shown in the popup */
   _icForm(ic) {
     const E = (t) => this._esc(t), cams = Object.keys(this._h.states).filter((i) => i.startsWith("camera."));
+    const keep = (l, cur) => (cur && !l.includes(cur) ? [cur, ...l] : l), spks = keep(Object.keys(this._h.states).filter((i) => i.startsWith("media_player.")).sort(), ic.speaker), ttss = keep(Object.keys(this._h.states).filter((i) => i.startsWith("tts.")).sort(), ic.tts);
+    const st2 = ic.speaker && ic.tts ? "Ready: the Speak button and the quick replies play on this speaker." : "Needs: choose the speaker and the voice. Press Save, then use Speak on the intercom.";
     const row = (l, sub, ctl) => `<div class="srow"><div class="sl"><div class="sn">${l}</div>${sub ? `<div class="ss">${sub}</div>` : ""}</div><div class="sc">${ctl}</div></div>`;
     const sec = (t, note, rows) => `<div class="ssec"><div class="shd"><span>${t}</span>${note ? `<small>${note}</small>` : ""}</div>${rows}</div>`;
     const tg = (on, a) => `<button class="sw ${on ? "on" : ""}" ${a}></button>`;
@@ -4153,6 +4165,12 @@ class QuintDashboard extends HTMLElement {
               nm("answer", "Answer", "", "appears by itself while the bell rings") +
               row("Lock and unlock", "show the Lock and Unlock buttons", tg(!ic.noDoor, 'data-s="icflag|noDoor"'));
           })()) +
+        sec("Speak to the visitor", "type or tap a message: a Home Assistant voice turns it into speech and plays it on the speaker of the door station",
+          row("Door station speaker", "the speaker of the door station in Home Assistant (a media_player). For UniFi it is usually named like the intercom", `<select data-icf="speaker"><option value="">(none)</option>${spks.map((i) => `<option value="${E(i)}" ${ic.speaker === i ? "selected" : ""}>${E(this._nm(i))} (${E(i)})</option>`).join("")}</select>`) +
+          row("Voice", "the text to speech entity that speaks (for example Home Assistant Cloud, Piper or Google Translate)", `<select data-icf="tts"><option value="">(none)</option>${ttss.map((i) => `<option value="${E(i)}" ${ic.tts === i ? "selected" : ""}>${E(this._nm(i))} (${E(i)})</option>`).join("")}</select>`) +
+          row("Language", "optional, for example en, ar or pt. Empty uses the language of the voice", txt("lang", "en")) +
+          row("Quick replies", "one reply per line. Empty uses four standard replies", `<textarea data-icf="phr" rows="4" placeholder="Please wait, I am coming.&#10;Please leave the parcel at the door." style="width:100%;box-sizing:border-box;padding:10px 12px;border-radius:12px;background:rgba(255,255,255,.06);border:1px solid var(--bd);color:#eef2fa;font:inherit;font-size:14px">${E(String(ic.phr || "").split(";").join("\n"))}</textarea>`) +
+          `<div class="btns" style="justify-content:flex-start;margin:6px 0 4px"><button data-s="ictest|1">Say a test message</button></div><div class="lbl" style="padding:2px 4px 8px">${st2}</div>`) +
         sec("UniFi Access intercom (Ubiquiti UA-G3)", "one tap fills the camera, snapshot, door lock or unlock button, doorbell, speaker and voice from your Home Assistant entities (UniFi Protect and UniFi Access). Then check each field below", `<div class="btns"><button class="pri" data-s="icunifi|">Set up for a UniFi intercom</button></div><div class="lbl" style="padding:8px 4px 0">When the bell rings the tile shows a green Answer button that opens the picture. There you can Unlock and Lock the door and say a quick reply through the intercom speaker. Talking live with your own voice needs the Two-way talk with go2rtc section below.</div>`) +
         sec("UniFi Access: what you get in Home Assistant", "which camera option fits your door station",
           `<div class="lbl" style="padding:6px 4px 10px"><b>Option 1: UniFi Access integration</b> (built into Home Assistant 2026.4). A reader (G2 or G3 Reader Pro, Intercom, G3 Intercom) gives <b>no live video</b> to Home Assistant, only a snapshot. Create the API token in the <b>UniFi Access app</b> under Settings → General → API Token (not the console Integrations page). Per door you get an Unlock button, the doorbell event (<code>event.…_doorbell</code>, event type <code>ring</code>), a door open/closed sensor and the snapshot <code>image.…_thumbnail</code>.<br>In the fields above: <b>Door snapshot</b> = the image entity, <b>Doorbell sensor</b> = the event entity, <b>Unlock door</b> = the button, <b>Door status</b> = the door sensor.</div><div class="lbl" style="padding:0 4px 10px"><b>Option 2: G6 Entry or G6 Pro Entry</b> added through the <b>UniFi Protect</b> integration is a normal live camera (needs Protect 7.2.105 or newer, an API key and a local user; the stream is RTSPS). Choose it as <b>Camera</b> above and also add UniFi Access for the unlock and doorbell events.</div><div class="lbl" style="padding:0 4px 4px"><b>Option 3: keep your reader</b> and add a UniFi Protect camera next to the door. Choose that camera as <b>Camera</b>; the reader still provides unlock, doorbell and the snapshot.</div>`) +
@@ -4178,7 +4196,7 @@ class QuintDashboard extends HTMLElement {
   _icSaySheet() {
     const ic = this._icSayOv && this._ics().find((x) => x.id === this._icSayOv); if (!ic) return "";
     const E = (t) => this._esc(t);
-    return `<div class="ov" data-icsov="bg"><div class="dlg"><div class="shd"><span>${this._icLbl(ic, "speak", "Speak")}</span></div><div class="vsay" style="flex-wrap:wrap;justify-content:stretch">${this._icG2Ok(ic) ? `<button class="icb ans" data-ic="g2|${E(ic.id)}">${MIC_I}<span>${this._icLbl(ic, "talk", "Talk")}</span></button>` : ""}${this._icPhrases(ic).map((t, i) => `<button class="icb" data-ic="say|${E(ic.id)}|${i}">${E(t)}</button>`).join("")}</div><div class="btns" style="justify-content:flex-end;margin-top:12px"><button class="pri" data-s="icsclose|1">Close</button></div></div></div>`;
+    return `<div class="ov" data-icsov="bg"><div class="dlg"><div class="shd"><span>${this._icLbl(ic, "speak", "Speak")}</span></div><div class="vsay" style="flex-wrap:wrap;justify-content:stretch">${this._icG2Ok(ic) ? `<button class="icb ans" data-ic="g2|${E(ic.id)}">${MIC_I}<span>${this._icLbl(ic, "talk", "Talk")}</span></button>` : ""}${this._icPhrases(ic).map((t, i) => `<button class="icb" data-ic="say|${E(ic.id)}|${i}">${E(t)}</button>`).join("")}</div>${this._icSayBox(ic)}<div class="btns" style="justify-content:flex-end;margin-top:12px"><button class="pri" data-s="icsclose|1">Close</button></div></div></div>`;
   }
   _icMsgSheet() {
     const m = this._icMsg; if (!m) return "";
@@ -5026,7 +5044,7 @@ class QuintDashboard extends HTMLElement {
     const ic = this._icList().find((x) => x.camera === id) || {}, armed = this._arm === "door:" + ic.id;
     const spk = !ic.noSpeak, dr = this._icDoor(ic);
     const vb = [!ic.noAudio && ic.audio && ic.audio.a && `<button class="icb" data-ic="audio|${E(ic.id || "")}">${PHONE_I}<span>${this._icLbl(ic, "audio", "Audio call")}</span></button>`, !ic.noTalk && `<button class="icb" data-ic="talk|${E(ic.id || "")}">${MIC_I}<span>${this._icLbl(ic, "talk", "Talk")}</span></button>`, spk && `<button class="icb ${this._icSay === ic.id ? "armed" : ""}" data-ic="speak|${E(ic.id || "")}">${MIC_I}<span>${this._icLbl(ic, "speak", "Speak")}</span></button>`, !ic.noDoor && this._icDoorCtl(ic, dr, armed)].filter(Boolean);
-    const say = ic.id && spk && this._icSay === ic.id ? `<div class="vsay">${this._icG2Ok(ic) ? `<button class="icb ans" data-ic="g2|${E(ic.id)}">${MIC_I}<span>${this._icLbl(ic, "talk", "Talk")}</span></button>` : ""}${this._icPhrases(ic).map((t, i) => `<button class="icb" data-ic="say|${E(ic.id)}|${i}">${E(t)}</button>`).join("")}</div>` : "";
+    const say = ic.id && spk && this._icSay === ic.id ? `<div class="vsay">${this._icG2Ok(ic) ? `<button class="icb ans" data-ic="g2|${E(ic.id)}">${MIC_I}<span>${this._icLbl(ic, "talk", "Talk")}</span></button>` : ""}${this._icPhrases(ic).map((t, i) => `<button class="icb" data-ic="say|${E(ic.id)}|${i}">${E(t)}</button>`).join("")}${this._icSayBox(ic)}</div>` : "";
     const ictl = ic.id && vb.length ? `${say}<div class="vic">${vb.join("")}${dr ? `<span class="dst ${dr.open ? "open" : "closed"}" style="align-self:center">Door ${dr.word.toLowerCase()}</span>` : ""}</div>` : "";
     const arrows = cams.length > 1 ? `<button class="ib" data-cam="prev">‹</button><button class="ib" data-cam="next">›</button>` : "";
     return `<div class="camv" data-cam="bg"><div class="vh"><span class="live">Live</span><span class="vt">${E(this._nm(id))}</span><span class="grow"></span>${arrows}<button class="ib" data-cam="close">✕</button></div><div class="vb">${this._haOn() && !this._camFb && !(this._haBad || new Set()).has(id) ? this._haHost(id, false, snap) : ""}${this._haOn() && !this._camFb && !(this._haBad || new Set()).has(id) ? "" : `<img class="camx" data-cam="keep" data-src="${stream}" data-snap="${snap}" style="background:#000 url('${E(snap)}') center/contain no-repeat" src="${this._camFb ? snap : stream}">`}</div>${ictl}<div class="vf">${cams.map((i) => `<button class="cc2 ${i === id ? "on" : ""}" data-id="cc:${i}" data-cam="${i}">${E(this._nm(i))}</button>`).join("")}</div></div>`;
