@@ -108,7 +108,7 @@ const SEC_BS = ["door", "window", "opening", "garage_door", "lock", "occupancy",
 const OFF = ["off", "unavailable", "unknown", "standby", "closed", "locked", "idle"];
 const KEY = "quint_cfg";
 const KD_MAX = 1000;   /* KNX devices that can be saved (the server keeps the same number) */
-const VER = "1.97.0";
+const VER = "1.97.1";
 const HOLD_MS = 1000;
 // z = how much a tile and its contents are scaled, m = how wide its column is (small sizes keep a little more room so the text still fits)
 const BELL_I = ic('<path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/>');
@@ -1324,6 +1324,16 @@ class QuintDashboard extends HTMLElement {
       try { const pr = v.play(); if (pr && pr.catch) pr.catch(() => { v.muted = true; try { v.play().catch(() => {}); } catch (e) {} if (!this._camBlk) { this._camBlk = true; this._last = null; this._draw(true); } }); } catch (e) {}
     } else if (this._camBlk) { this._camBlk = false; this._last = null; this._draw(true); }
   }
+  /* a tap anywhere while the camera or the Live window is open: the phone allows sound inside a tap, so a muted picture is switched to sound now */
+  _camSndGesture() {
+    try {
+      if (this._g2Open && this._g2S && this._g2S.snd === false) { this._g2Snd(); }
+      if (!this._cam || !this._camSndPref()) return;
+      const v = this._camVideo(); if (!v || !(v.muted || v.paused)) return;
+      v.muted = false; v.volume = 1;
+      const pr = v.play(); if (pr && pr.then) pr.then(() => { if (this._camBlk && !v.muted) { this._camBlk = false; this._last = null; this._draw(true); } }, () => { v.muted = true; try { v.play().catch(() => {}); } catch (e) {} });
+    } catch (e) {}
+  }
   _camSndTick() { if (!this._cam) { this._camBlk = false; return; } if (this._camBlk) return; this._camSndApply(); }
   _camSndToggle() {
     const on = !(this._camSndPref() && !this._camBlk);
@@ -1426,7 +1436,7 @@ class QuintDashboard extends HTMLElement {
     ["pointerdown", "pointermove", "keydown", "wheel", "touchstart"].forEach((ev) => window.addEventListener(ev, this._actf, { passive: true, capture: true }));
     document.addEventListener("visibilitychange", this._visf);
     /* phones and the Home Assistant app only allow sound after a tap: the first touch switches the alert sound on */
-    this._auf = () => { this._audioUnlock(); };
+    this._auf = () => { this._audioUnlock(); this._camSndGesture(); };
     ["pointerdown", "touchend", "click", "keydown"].forEach((ev) => window.addEventListener(ev, this._auf, { passive: true, capture: true }));
     this._iv6 = setInterval(() => { this._ambTick(); this._keepAwake(); this._ntfTick(); this._camSndTick(); this._h3dBarTick(); this._fxSync(); this._h3dBackTick(); this._kxTick(); }, 1000);
     this._iv = setInterval(() => { const r = this.shadowRoot; this._tickClock(); const m = r.querySelector(".tm"); if (m) m.textContent = this._time(); }, 1000);
