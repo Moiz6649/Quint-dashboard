@@ -107,7 +107,7 @@ const SEC_BS = ["door", "window", "opening", "garage_door", "lock", "occupancy",
 const OFF = ["off", "unavailable", "unknown", "standby", "closed", "locked", "idle"];
 const KEY = "quint_cfg";
 const KD_MAX = 1000;   /* KNX devices that can be saved (the server keeps the same number) */
-const VER = "1.90.0";
+const VER = "1.91.0";
 const HOLD_MS = 1000;
 // z = how much a tile and its contents are scaled, m = how wide its column is (small sizes keep a little more room so the text still fits)
 const BELL_I = ic('<path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/>');
@@ -512,7 +512,7 @@ ha-icon{--mdc-icon-size:24px;display:inline-flex}.tpl{cursor:pointer;min-height:
 .rg{color:var(--ok);font-weight:700;animation:blink 1s steps(2) infinite}@keyframes blink{50%{opacity:.35}}
 .bc.icm .cvw{min-height:150px}
 .bigic .cvw{min-height:340px}
-.icm.icg{display:flex;flex-direction:column;min-width:0;overflow:hidden}.icg .cvw{flex:1 1 auto;min-height:140px;aspect-ratio:auto}.icg .icr{flex:none}.ictalk{padding:8px 0 0}.ictk{font-size:12px;opacity:.8;padding:6px 2px}.pic{margin:0 0 12px}.pic .icm{display:block}.vic{display:flex;gap:10px;justify-content:center;padding:0 20px 6px}.vic .icb{flex-direction:row;gap:8px;padding:11px 20px;font-size:13px}
+.icdlg{max-height:92vh;overflow:auto}.icdlg>.btns:last-child{position:sticky;bottom:-1px;background:#141c2e;padding:12px 0 4px;margin-top:12px;z-index:2}.icm.icg{display:flex;flex-direction:column;min-width:0;overflow:hidden}.icg .cvw{flex:1 1 auto;min-height:140px;aspect-ratio:auto}.icg .icr{flex:none}.ictalk{padding:8px 0 0}.ictk{font-size:12px;opacity:.8;padding:6px 2px}.pic{margin:0 0 12px}.pic .icm{display:block}.vic{display:flex;gap:10px;justify-content:center;padding:0 20px 6px}.vic .icb{flex-direction:row;gap:8px;padding:11px 20px;font-size:13px}
 /* ===== scenes ===== */
 .capr{display:flex;justify-content:space-between;align-items:center}
 .caps{display:flex;gap:6px}
@@ -1518,8 +1518,48 @@ class QuintDashboard extends HTMLElement {
     else if (a === "icunifi") this._icUnifi();
     else if (a === "auto") { const l = new Set(c.autos || []); l.has(v) ? l.delete(v) : l.add(v); c.autos = [...l]; }
     else if (a === "autoclear") c.autos = [];
-    else if (a === "icadd") { this._ics().push({ id: "ic" + Date.now().toString(36) }); this._icSel = this._ics().length - 1; }
-    else if (a === "icdel") { const l = this._ics(); c.icNoAuto = true; l.splice(this._icSel || 0, 1); this._icSel = Math.max(0, Math.min(this._icSel || 0, l.length - 1)); }
+    else if (a === "spadd") { const pre = this._secPresets()[0][2]; this._spD = { k: "card", i: -1, name: "", page: true, home: false, parts: { ...pre }, recent: 5, extra: [] }; this._spDom = ""; this._spOpen = true; }
+    else if (a === "spedit") {
+      const o = this._secOpts();
+      if (v === "main") this._spD = { k: "main", i: -1, name: o.title, page: o.page, home: this._spHome("main") >= 0, parts: { ...o.show }, recent: o.recent, extra: [] };
+      else { const it = (c.custom.security || [])[+v]; if (!it) return; this._spD = { k: "card", i: +v, uid: it.uid, name: it.name || "", page: !it.off, home: this._spHome(it.uid) >= 0, parts: { ...o.show, ...(it.parts || {}) }, recent: 5, extra: (it.extra || []).slice() }; }
+      this._spDom = ""; this._spOpen = true;
+    }
+    else if (a === "spclose") { this._spOpen = false; this._spD = null; }
+    else if (a === "spg") { if (this._spD) this._spD.page = !this._spD.page; this._last = null; }
+    else if (a === "sph") { if (this._spD) this._spD.home = !this._spD.home; this._last = null; }
+    else if (a === "spp") { if (this._spD && v in this._spD.parts) this._spD.parts[v] = !this._spD.parts[v]; this._last = null; }
+    else if (a === "spr") { if (this._spD) this._spD.recent = +v; this._last = null; }
+    else if (a === "spxd") { if (this._spD) this._spD.extra = this._spD.extra.filter((x) => x !== v); this._last = null; }
+    else if (a === "sphome") { this._spSetHome(v, this._spHome(v) < 0); this._save(true); }
+    else if (a === "spmv") { const [i, d] = v.split("|").map(Number); this._swap(c.custom.security || [], i, d); this._save(true); this._syncTpl(); }
+    else if (a === "spdel") { const l = c.custom.security || [], it = l[+v]; if (!it) return; this._spSetHome(it.uid, false); l.splice(+v, 1); this._spOpen = false; this._spD = null; this._save(true); this._syncTpl(); }
+    else if (a === "spsave") {
+      const w = this._spD; if (!w) return;
+      if (!Object.values(w.parts).some(Boolean)) return this._toast("Choose at least one thing for the card to show");
+      const nm = String(w.name || "").replace(/[<>&"'\\]/g, "").trim().slice(0, 30);
+      if (w.k === "main") { c.sec = { ...(c.sec || {}), title: nm || "Security", page: !!w.page, show: { ...w.parts }, recent: w.recent }; this._spSetHome("main", w.home); }
+      else {
+        const l = (c.custom.security = c.custom.security || []); let it = w.i >= 0 ? l[w.i] : null;
+        if (!it) { it = { type: "security", uid: this._uid() }; l.push(it); }
+        it.name = nm; it.parts = { ...w.parts }; it.extra = w.extra.slice(0, 60); if (w.page) delete it.off; else it.off = true;
+        this._spSetHome(it.uid, w.home);
+      }
+      this._spOpen = false; this._spD = null; this._save(true); this._syncTpl(); this._toast("Saved");
+    }
+    else if (a === "icadd") { this._icDraft = { id: "ic" + Date.now().toString(36) }; this._icIdx = -1; this._icOpen = true; }
+    else if (a === "icedit") { const x = this._ics()[+v]; if (!x) return; this._icDraft = JSON.parse(JSON.stringify(x)); this._icIdx = +v; this._icOpen = true; }
+    else if (a === "icclose") { this._icOpen = false; this._icDraft = null; }
+    else if (a === "icsave") {
+      const d = this._icDraft; if (!d) return;
+      if (!this._icOk(d)) return this._toast("Choose a camera, a door snapshot, an unlock action or an audio call first");
+      d.name = String(d.name || "").trim() || "Intercom"; const l = this._ics(), i = l.findIndex((x) => x.id === d.id);
+      if (i >= 0) l[i] = d; else l.push(d);
+      delete c.icNoAuto; this._icOpen = false; this._icDraft = null; this._save(true); this._toast("Saved " + d.name);
+    }
+    else if (a === "icdel") { const l = this._ics(), i = +v; if (!l[i]) return; c.icNoAuto = true; l.splice(i, 1); this._icOpen = false; this._icDraft = null; this._save(true); }
+    else if (a === "icmv") { const [i, d] = v.split("|").map(Number); this._swap(this._ics(), i, d); this._save(true); }
+    else if (a === "ichome") { const x = this._ics()[+v]; if (x) { x.noHome = !x.noHome; this._save(true); } }
     else if (a === "wall") {
       const w = (c.wall = c.wall || {}), i = v.indexOf("|"), k = i < 0 ? v : v.slice(0, i), id = i < 0 ? "" : v.slice(i + 1);
       if (k === "live") w.live = w.live === false;
@@ -2480,6 +2520,7 @@ class QuintDashboard extends HTMLElement {
   }
   _secWhen(i) { const lc = this._h.states[i] && this._h.states[i].last_changed, d = lc ? new Date(lc) : null; if (!d || isNaN(d)) return ""; const t = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }); return d.toDateString() === new Date().toDateString() ? t : d.toLocaleDateString([], { day: "numeric", month: "short" }) + " " + t; }
   _secCard(it) {
+    if (it && it.link) { it = it.link === "main" ? null : this._secCardOf(it.link); }
     const E = (x) => this._esc(x), S = this._h.states, o = this._secOpts(), adm = this._admin(), can = !o.adminOnly || adm;
     const show = { ...o.show, ...((it && it.parts) || {}) }, ids = this._secIds(it), nm = (i) => o.names[i] || S[i].attributes.friendly_name || i, grp = {};
     ids.forEach((i) => { (grp[this._secGroup(i)] = grp[this._secGroup(i)] || []).push(i); });
@@ -2505,6 +2546,30 @@ class QuintDashboard extends HTMLElement {
     const rc = o.recent ? rall.filter((i) => S[i].last_changed).sort((x, y) => new Date(S[y].last_changed) - new Date(S[x].last_changed)).slice(0, o.recent) : [], recent = rc.length ? `<div class="sgh"><span>Recent</span></div>${rc.map((i) => `<div class="sev"><span>${E(nm(i))} · ${E(this._sec(i)[0].toLowerCase())}</span><small>${E(this._secWhen(i))}</small></div>`).join("")}` : "";
     const empty = !alarm && !locks && !sens && !dev && !cams ? `<div class="lbl" style="padding:8px 2px">${adm ? "Nothing here yet. Use Add entity to put devices on this card." : "Nothing to show yet."}</div>` : "";
     return `<div class="card sc ${cls}" data-id="sec:${E((it && it.uid) || "page")}"><div class="sch0"><div class="bdg" style="--c:${cls === "bad" ? "#ff6b6b" : cls === "warn" ? "#ffb04a" : "#34c98b"}">${SHIELD_I}</div><div class="grow"><div class="nm">${E((it && it.name) || o.title)}</div><div class="st ${cls}">${E(txt)}</div></div></div>${alarm}${locks ? `<div class="sgh"><span>Locks</span></div>${locks}` : ""}${sens}${dev}${cams}${recent}${empty}${addb}</div>`;
+  }
+  /* security cards: the Home page shows a link to a card (the card itself stays one, so a change shows in both places) */
+  _spHome(link) { return (this._c.custom.home || []).findIndex((x) => x.type === "security" && x.link === link); }
+  _spDead(x) { return x.type === "security" && x.link && x.link !== "main" && !this._secCardOf(x.link); }
+  _spSheet() {
+    const w = this._spD; if (!this._spOpen || !w) return "";
+    const E = (t) => this._esc(t), S = this._h.states, o = this._secOpts();
+    const tg = (on, a) => `<button class="sw ${on ? "on" : ""}" ${a}></button>`, row = (l, sub, ctl) => `<div class="srow"><div class="sl"><div class="sn">${l}</div>${sub ? `<div class="ss">${sub}</div>` : ""}</div><div class="sc">${ctl}</div></div>`;
+    let h = row("Name", "shown at the top of the card", `<input type="text" data-spn="name" value="${E(w.name || "")}" placeholder="${w.k === "main" ? "Security" : "Doors and windows"}" style="width:200px" maxlength="30">`) +
+      row("Show on the Security page", "off: the card is hidden from the Security page", tg(w.page, 'data-s="spg|1"')) +
+      row("Show on the Home page", "a tile on the Home page that shows this card", tg(w.home, 'data-s="sph|1"')) +
+      `<div class="srow" style="grid-template-columns:minmax(0,1fr)"><div class="sn" style="margin-bottom:6px">What the card shows</div></div>` +
+      this._secParts().map(([k, n]) => row(n, "", tg(!!w.parts[k], `data-s="spp|${k}"`))).join("");
+    if (w.k === "main") h += row("Recent activity", "the latest changes at the bottom of the card", `<div class="seg sm">${[[0, "Off"], [3, "3"], [5, "5"], [10, "10"]].map(([v, n]) => `<button class="${w.recent === v ? "on" : ""}" data-s="spr|${v}">${n}</button>`).join("")}</div>`) + `<div class="lbl" style="padding:2px 4px 8px">The alarm, locks and sensors of the main card are chosen on this page under Entities.</div>`;
+    else {
+      const dm = {}; Object.keys(S).forEach((i) => { const k = i.split(".")[0]; dm[k] = (dm[k] || 0) + 1; });
+      h += `<div class="srow" style="grid-template-columns:minmax(0,1fr)"><div class="sn" style="margin-bottom:6px">Own devices <small style="opacity:.7">· ${w.extra.length} added</small></div><div class="ss" style="margin-bottom:6px">any entity: a light, switch, shade, camera, sensor… It gets the buttons that fit its type</div><div class="the" style="flex-wrap:wrap"><select data-spd="1" style="width:auto;max-width:170px">${[["", "All types"], ...Object.keys(dm).sort().map((k) => [k, k.replace(/_/g, " ") + " (" + dm[k] + ")"])].map(([v, l]) => `<option value="${v}" ${(this._spDom || "") === v ? "selected" : ""}>${E(l)}</option>`).join("")}</select><input type="text" data-spx="1" list="spx-l" placeholder="Type a name or entity id" autocomplete="off" style="width:230px"><datalist id="spx-l">${this._opts(this._spDom || "")}</datalist></div></div>` +
+        w.extra.map((i) => row(E((S[i] && S[i].attributes.friendly_name) || i), E(i), `<button data-s="spxd|${E(i)}" title="Remove">✕</button>`)).join("");
+    }
+    return `<div class="ov" data-spov="bg"><div class="dlg kdlg icdlg"><div class="shd"><span>${w.k === "main" ? "Edit the main card" : w.i >= 0 ? "Edit security card" : "Add a security card"}</span><small>press Save when you are done</small></div>${h}<div class="btns" style="justify-content:flex-end;margin-top:12px">${w.k === "card" && w.i >= 0 ? `<button data-s="spdel|${w.i}">Delete</button>` : ""}<button data-s="spclose|1">Cancel</button><button class="pri" data-s="spsave|1">Save</button></div></div></div>`;
+  }
+  _spSetHome(link, on) {
+    const l = (this._c.custom.home = this._c.custom.home || []), i = this._spHome(link);
+    if (on && i < 0) l.push({ type: "security", uid: this._uid(), link }); else if (!on && i >= 0) l.splice(i, 1);
   }
   _secCards(o) {
     const cc = (this._c.custom.security || []).map((it, i) => ({ it, i })).filter((x) => this._admin() || !x.it.off), adm = this._admin();
@@ -2714,9 +2779,9 @@ class QuintDashboard extends HTMLElement {
     window.addEventListener("popstate", this._pop);
   }
   _hOff() { this._hOn = false; clearTimeout(this._exT); if (this._pop) window.removeEventListener("popstate", this._pop); this._pop = null; }
-  _ov() { return !!(this._cam || this._more || this._pers || this._nc || this._dlg || this._sd || this._dsh || this._kdOpen || this._kdImp || this._gpOpen); }
+  _ov() { return !!(this._cam || this._more || this._pers || this._nc || this._dlg || this._sd || this._dsh || this._kdOpen || this._kdImp || this._gpOpen || this._icOpen || this._spOpen); }
   _ovClose() {
-    if (this._cam) { this._cam = null; this._camFb = false; } else if (this._more) this._more = false; else if (this._pers) this._pers = false; else if (this._nc) this._nc = false; else if (this._sd) this._sd = null; else if (this._dlg) this._dlg = null; else if (this._dsh) this._dsh = null; else if (this._kdOpen) this._kdOpen = false; else if (this._kdImp) this._kdImp = null; else if (this._gpOpen) this._gpOpen = false;
+    if (this._cam) { this._cam = null; this._camFb = false; } else if (this._more) this._more = false; else if (this._pers) this._pers = false; else if (this._nc) this._nc = false; else if (this._sd) this._sd = null; else if (this._dlg) this._dlg = null; else if (this._dsh) this._dsh = null; else if (this._kdOpen) this._kdOpen = false; else if (this._kdImp) this._kdImp = null; else if (this._gpOpen) this._gpOpen = false; else if (this._icOpen) { this._icOpen = false; this._icDraft = null; } else if (this._spOpen) { this._spOpen = false; this._spD = null; }
     this._draw(true);
   }
   _leave() { this._hOff(); try { history.back(); } catch (e) {} }
@@ -2738,7 +2803,7 @@ class QuintDashboard extends HTMLElement {
   _click(e) {
     if (this._mv && this._mv.carry) return this._carryClick(e);
     if (this._sup && Date.now() < this._sup) return;
-    const t = e.composedPath().find((n) => n.dataset && (n.dataset.go || n.dataset.kx || n.dataset.kd || n.dataset.kdov || n.dataset.gpov || n.dataset.grp || n.dataset.sa || n.dataset.sp || n.dataset.sx || n.dataset.ab || n.dataset.more || n.dataset.md || n.dataset.dsh || n.dataset.act || n.dataset.tog || n.dataset.cc || n.dataset.tpl || n.dataset.s || n.dataset.cam || n.dataset.sc !== undefined || n.dataset.ic || n.dataset.pers || n.dataset.h3d || n.dataset.pic || n.dataset.pin || n.dataset.more || n.dataset.ntf || n.dataset.pb || n.dataset.pick || n.dataset.rimgb || n.dataset.um || n.dataset.out));
+    const t = e.composedPath().find((n) => n.dataset && (n.dataset.go || n.dataset.kx || n.dataset.kd || n.dataset.kdov || n.dataset.gpov || n.dataset.spov || n.dataset.icov || n.dataset.grp || n.dataset.sa || n.dataset.sp || n.dataset.sx || n.dataset.ab || n.dataset.more || n.dataset.md || n.dataset.dsh || n.dataset.act || n.dataset.tog || n.dataset.cc || n.dataset.tpl || n.dataset.s || n.dataset.cam || n.dataset.sc !== undefined || n.dataset.ic || n.dataset.pers || n.dataset.h3d || n.dataset.pic || n.dataset.pin || n.dataset.more || n.dataset.ntf || n.dataset.pb || n.dataset.pick || n.dataset.rimgb || n.dataset.um || n.dataset.out));
     if (!t) return;
     const d = t.dataset;
     if (d.grp) { const i = d.grp.indexOf("|"); return this._grpDo(d.grp.slice(0, i), d.grp.slice(i + 1)); }
@@ -2749,6 +2814,8 @@ class QuintDashboard extends HTMLElement {
     if (d.ab) return this._abKey(d.ab);
     if (d.more && d.more.includes(".")) return this._moreInfo(d.more);   // an entity id has a dot; "open", "close" and "bg" belong to the menu
     if (d.kx) { const [id, fn, ...v] = d.kx.split("|"); return this._kxSet(id, fn, v.join("|")); }
+    if (d.spov) { if (d.spov === "bg" && e.composedPath()[0] !== t) return; this._spOpen = false; this._spD = null; return this._draw(true); }
+    if (d.icov) { if (d.icov === "bg" && e.composedPath()[0] !== t) return; this._icOpen = false; this._icDraft = null; return this._draw(true); }
     if (d.gpov) { if (d.gpov === "bg" && e.composedPath()[0] !== t) return; this._gpOpen = false; return this._draw(true); }
     if (d.kdov) { if (d.kdov === "bg" && e.composedPath()[0] !== t) return; this._kdOpen = false; this._kdImp = null; return this._draw(true); }
     if (d.kd) { const [id, fn, ...v] = d.kd.split("|"); return this._kdSet(id, fn, v.join("|")); }
@@ -2848,6 +2915,9 @@ class QuintDashboard extends HTMLElement {
     if (adm && d.abf !== undefined && this._ab) { this._abSync(); const m = /^(trig|cond|act)\.(\d+)\.(t|cmd)$/.exec(d.abf); if (m) { const b = this._ab[m[1]][+m[2]]; if (m[3] === "t") { const keep = { entity: b.entity }; this._ab[m[1]][+m[2]] = { ...this._abDef(m[1], b.t), ...(["state", "num"].includes(b.t) || m[1] === "act" ? keep : {}) }; } this._last = null; this._draw(true); } return; }
     if (adm && d.sxd !== undefined && this._sx) { this._sx.dom = t.value; const l = this.shadowRoot.getElementById("sx-l"); if (l) l.innerHTML = this._opts(t.value); return; }
     if (d.sas !== undefined) { this._sasq = t.value; this._last = null; return this._draw(true); }
+    if (adm && d.spn !== undefined) { if (this._spD) this._spD.name = t.value.replace(/[<>&"'\\]/g, "").slice(0, 30); return; }
+    if (adm && d.spd !== undefined) { this._spDom = t.value; const l = this.shadowRoot.getElementById("spx-l"); if (l) l.innerHTML = this._opts(t.value); return; }
+    if (adm && d.spx !== undefined) { const v2 = t.value.trim().toLowerCase(); if (!this._spD) return; if (v2 && !this._h.states[v2]) this._toast("No entity " + v2 + " in Home Assistant"); else if (v2 && !this._spD.extra.includes(v2)) { this._spD.extra = [...this._spD.extra, v2].slice(0, 60); const g = this._secGroup(v2); if (g in this._spD.parts) this._spD.parts[g] = true; } this._last = null; return this._draw(true); }
     if (adm && d.secd !== undefined) { this._secDom = t.value; const l = this.shadowRoot.getElementById("secx-l"); if (l) l.innerHTML = this._opts(t.value); return; }
     if (adm && (d.sect !== undefined || d.secn !== undefined || d.secx !== undefined)) {
       const val = e.target.value.trim(), sc = { ...(this._c.sec || {}) };
@@ -2984,7 +3054,7 @@ class QuintDashboard extends HTMLElement {
   /* ---------- home layout: every item sits in the left or the right area and can be dragged anywhere ---------- */
   _hItems() {
     const adm = this._admin(), c = this._c;
-    const cards = this._sort("home:cards", (c.custom.home || []).map((it, i) => ({ it, i })).filter((x) => adm || !x.it.off), (x) => "c:" + (x.it.uid || "i" + x.i));
+    const cards = this._sort("home:cards", (c.custom.home || []).map((it, i) => ({ it, i })).filter((x) => (adm || !x.it.off) && !this._spDead(x.it)), (x) => "c:" + (x.it.uid || "i" + x.i));
     return { b: this._hbOrder().map((k) => "b:" + k), s: this._svcsHome().filter((k) => k !== "house").map((k) => "s:" + k), c: cards.map((x) => "c:" + (x.it.uid || "i" + x.i)) };
   }
   _hlayStored() {
@@ -3795,7 +3865,7 @@ class QuintDashboard extends HTMLElement {
       ${L("If it starts again while running")}${SEL("mode", X.mode, [["single", "Ignore the new start"], ["restart", "Restart"], ["queued", "Wait in line"], ["parallel", "Run both"]])}
       ${dl}<div class="err">${E(X.err || "")}</div><div class="btns"><button data-ab="x">Cancel</button><button class="pri" data-ab="ok" ${X.busy ? "disabled" : ""}>${X.id ? "Save" : "Create automation"}</button></div></div></div>`;
   }
-  _icCur() { const l = this._ics(); return l[Math.min(this._icSel || 0, l.length - 1)]; }
+  _icCur() { if (this._icOpen && this._icDraft) return this._icDraft; const l = this._ics(); return l[Math.min(this._icSel || 0, l.length - 1)]; }
   _ics() { const c = this._c; if (!c.intercoms) { c.intercoms = c.intercom ? [{ id: "ic1", ...c.intercom }] : []; delete c.intercom; } return c.intercoms; }
   _icOk(ic) { return !!(ic && (ic.camera || ic.image || (ic.door && ic.door.a) || (ic.audio && ic.audio.a))); }
   _icOn() { return this._ics().some((x) => this._icOk(x)); }
@@ -3935,6 +4005,52 @@ class QuintDashboard extends HTMLElement {
     const fl = full ? ` icg" data-icfull="1" data-icb="${btns.length}" data-ict="${talk ? 1 : 0}" data-fw="2" style="§IC§` : "";
     return `<div class="bc icm ${ring ? "ringing" : ""} ${big ? "bigic" : ""}${fl}" data-id="b:ic:${E(ic.id)}"><div class="bh" ${this._tileGo("intercom")}><span>${E(this._icName(ic))}</span><span class="bs">${ring ? '<b class="rg">Ringing</b>' : dr ? `<b class="dst ${dr.open ? "open" : "closed"}">Door ${dr.word.toLowerCase()}</b>` : "Ready"}</span></div>${view}${btns.length ? `<div class="icr" style="grid-template-columns:repeat(auto-fit,minmax(${btns.length > 4 ? 76 : 96}px,1fr))">${btns.join("")}</div>` : ""}${talk}</div>`;
   }
+  /* the settings of one intercom, shown in the popup */
+  _icForm(ic) {
+    const E = (t) => this._esc(t), cams = Object.keys(this._h.states).filter((i) => i.startsWith("camera."));
+    const row = (l, sub, ctl) => `<div class="srow"><div class="sl"><div class="sn">${l}</div>${sub ? `<div class="ss">${sub}</div>` : ""}</div><div class="sc">${ctl}</div></div>`;
+    const sec = (t, note, rows) => `<div class="ssec"><div class="shd"><span>${t}</span>${note ? `<small>${note}</small>` : ""}</div>${rows}</div>`;
+    const tg = (on, a) => `<button class="sw ${on ? "on" : ""}" ${a}></button>`;
+        const txt = (p, ph) => { const [a, b] = p.split("."), v = b ? (ic[a] || {})[b] : ic[a]; return `<input type="text" data-icf="${p}" value="${E(v || "")}" placeholder="${E(ph)}" list="ic-ents">`; };
+        const act = (k, t) => row("Action", t, txt(k + ".a", "button.open_door  /  lock.front_door  /  script.call_me")) + row("Target entity", "only if the action above is a service such as light.turn_on", txt(k + ".e", "optional")) + row("Data", "optional JSON for a service", txt(k + ".d", '{"brightness": 200}'));
+        return sec("Settings of " + E(this._icName(ic)), "",
+          row("Name", "", txt("name", "Intercom")) +
+          row("Camera", "the video of your door station", `<select data-icf="camera"><option value="">(none)</option>${cams.map((i) => `<option value="${E(i)}" ${ic.camera === i ? "selected" : ""}>${E(this._nm(i))}</option>`).join("")}</select>`) +
+          row("Door snapshot", "UniFi Access readers have no live video: choose the image entity of the door, for example image.front_door_thumbnail. It is shown when no camera is chosen", txt("image", "image.front_door_thumbnail")) +
+          row("Doorbell sensor", "optional: a binary_sensor or event that rings", txt("bell", "binary_sensor.doorbell")) +
+          row("Door status", "optional: the door contact, lock or cover, so the tile shows Door open or Door closed. Left empty, a lock, cover or contact sensor chosen as the open-door action is used", txt("state", "binary_sensor.front_door")) +
+          row("Flip the door status", "turn this on when the tile says open while the door is closed (some contact sensors work the other way round)", tg(!!ic.inv, 'data-s="icflag|inv"')) +
+          row("Open video on ring", "show the big camera by itself when the bell rings", tg(!!ic.auto, 'data-s="icflag|auto"')) +
+          row("Show on the Home page", "off: it only appears on the Intercom page", tg(!ic.noHome, 'data-s="icflag|noHome"')) +
+          row("Full intercom on the Home page", "show this intercom as its own big tile on Home (picture and all buttons) instead of the small tile that opens the Intercom page", tg(!!ic.full, 'data-s="icflag|full"'))) +
+        sec("Buttons", "choose which buttons are shown on the tile, page and big camera",
+          row("Video call", "opens the big camera", tg(!ic.noVideo, 'data-s="icflag|noVideo"')) +
+          row("Audio call", "", tg(!ic.noAudio, 'data-s="icflag|noAudio"')) +
+          row("Lock and unlock", "one switch with both halves, Lock and Unlock; the one that is true now is lit", tg(!ic.noDoor, 'data-s="icflag|noDoor"')) +
+          row("Speak", "", tg(!ic.noSpeak, 'data-s="icflag|noSpeak"'))) +
+        sec("UniFi Access intercom (Ubiquiti UA-G3)", "one tap fills the camera, snapshot, door lock or unlock button, doorbell, speaker and voice from your Home Assistant entities (UniFi Protect and UniFi Access). Then check each field below", `<div class="btns"><button class="pri" data-s="icunifi|">Set up for a UniFi intercom</button></div><div class="lbl" style="padding:8px 4px 0">When the bell rings the tile shows a green Answer button that opens the picture. There you can Unlock and Lock the door and say a quick reply through the intercom speaker. Talking live with your own voice needs the Setup (two-way talk) section below.</div>`) +
+        sec("UniFi Access: what you get in Home Assistant", "which camera option fits your door station",
+          `<div class="lbl" style="padding:6px 4px 10px"><b>Option 1: UniFi Access integration</b> (built into Home Assistant 2026.4). A reader (G2 or G3 Reader Pro, Intercom, G3 Intercom) gives <b>no live video</b> to Home Assistant, only a snapshot. Create the API token in the <b>UniFi Access app</b> under Settings → General → API Token (not the console Integrations page). Per door you get an Unlock button, the doorbell event (<code>event.…_doorbell</code>, event type <code>ring</code>), a door open/closed sensor and the snapshot <code>image.…_thumbnail</code>.<br>In the fields above: <b>Door snapshot</b> = the image entity, <b>Doorbell sensor</b> = the event entity, <b>Unlock door</b> = the button, <b>Door status</b> = the door sensor.</div><div class="lbl" style="padding:0 4px 10px"><b>Option 2: G6 Entry or G6 Pro Entry</b> added through the <b>UniFi Protect</b> integration is a normal live camera (needs Protect 7.2.105 or newer, an API key and a local user; the stream is RTSPS). Choose it as <b>Camera</b> above and also add UniFi Access for the unlock and doorbell events.</div><div class="lbl" style="padding:0 4px 4px"><b>Option 3: keep your reader</b> and add a UniFi Protect camera next to the door. Choose that camera as <b>Camera</b>; the reader still provides unlock, doorbell and the snapshot.</div>`) +
+        sec("Setup (two-way talk)", "talk to the visitor with your own voice through the Doorbell Live integration and its card. It is installed in Home Assistant, not in Quint; Quint shows its card inside the intercom",
+          `<div class="lbl" style="padding:6px 4px 10px"><b>1.</b> HACS → three dots → <b>Custom repositories</b>. Add <code>xmikedanielsx/unifi-doorbell-live</code> as <b>Integration</b> and <code>xmikedanielsx/unifi-doorbell-live-card</code> as <b>Dashboard</b> (Plugin). Download both.<br><b>2.</b> Settings → Dashboards → ⋮ → <b>Resources</b>: add <code>/hacsfiles/unifi-doorbell-live-card/doorbell-live-card.js</code> as a <b>JavaScript module</b> (HACS usually adds it itself).<br><b>3.</b> Add <code>doorbell_live:</code> to <code>configuration.yaml</code> and <b>restart</b> Home Assistant.<br><b>4.</b> Settings → Devices &amp; services → <b>Doorbell Live</b>: choose <b>Simple mode</b>, tap <b>Discover doorbells</b> and pick your doorbell (for example the G6 Pro Entry).<br><b>5.</b> Turn on two-way audio by setting <code>talkback_enabled: true</code> as described by the integration.<br><b>6.</b> Add the card to a dashboard, or import <code>dashboards/doorbell.yaml</code> from the integration (its path is <code>doorbell-main</code>). Copy the card’s settings into the box below.<br><b>7.</b> Test in the <b>Home Assistant Companion app</b>: allow the microphone and hold the talk button while you speak.</div>` +
+          row("Talk card", "paste the settings of the card as lines like <code>type: custom:doorbell-live-card</code> and the other lines it needs, copied from the card in step 6. For settings with several levels use JSON (starting with {). Empty = no talk card", `<textarea data-icf="talk" rows="6" spellcheck="false" placeholder="type: custom:doorbell-live-card&#10;entity: …" style="width:100%;font-family:monospace;font-size:12px">${E(ic.talk || "")}</textarea>`) +
+          (ic.talk ? `<div class="lbl" style="padding:2px 4px 6px;${this._icTalkOn(ic) ? "" : "color:var(--bad)"}">${this._icTalkOn(ic) ? "The talk card is shown " + (ic.full ? "on the Home tile, " : "") + "on the Intercom page and in the big camera." + (window.customElements && customElements.get(String(this._icTalkCfg(ic).type).replace(/^custom:/, "")) ? " Its file is loaded." : " Its file is not loaded yet; Quint tries /hacsfiles/unifi-doorbell-live-card/ when it is first needed.") : "These lines are not understood: the first line must be type: custom:… (or use JSON)."}</div>` : "")) +
+        sec("Unlock door", "needs two taps to confirm. Use an entity (lock, switch, button, script…) or a service", act("door", "")) +
+        sec("Lock the door again", "used when the door button is tapped while the door stands unlocked. Left empty, a lock entity used above is locked; a cover is closed", act("lock", "")) +
+        sec("Speak to the visitor", "quick replies are spoken through the speaker of the intercom with a text-to-speech voice",
+          row("Intercom speaker", "the media_player of the intercom, for example media_player.intercom_speaker", txt("speaker", "media_player.intercom_speaker")) +
+          row("Voice", "a text-to-speech entity, for example tts.piper or tts.home_assistant_cloud", txt("tts", "tts.home_assistant_cloud")) +
+          row("Quick replies", "separated by a semicolon. Empty uses four ready-made replies", txt("phr", "Please wait, I am coming.; Leave the parcel at the door."))) +
+        sec("Audio call", "an entity or service that starts the call, or a link like sip:101@pbx or tel:+974…", act("audio", "")) +
+        sec("Video call (optional)", "extra action when Video call is tapped; the big camera always opens", act("video", "")) +
+        `<datalist id="ic-ents">${Object.keys(this._h.states).sort().map((i) => `<option value="${E(i)}">`).join("")}</datalist>`;
+
+  }
+  _icSheet() {
+    if (!this._icOpen || !this._icDraft) return "";
+    return `<div class="ov" data-icov="bg"><div class="dlg kdlg icdlg"><div class="shd"><span>${this._icIdx >= 0 ? "Edit intercom" : "Add an intercom"}</span><small>press Save when you are done</small></div>${this._icForm(this._icDraft)}<div class="btns" style="justify-content:flex-end;margin-top:12px">${this._icIdx >= 0 ? `<button data-s="icdel|${this._icIdx}">Delete</button>` : ""}<button data-s="icclose|1">Cancel</button><button class="pri" data-s="icsave|1">Save</button></div></div></div>`;
+  }
+  _icHome() { return this._icList().filter((x) => !x.noHome); }
   /* the two-way talk card (Doorbell Live): its settings are copied from the card's own page as simple "key: value" lines or JSON, and Quint shows the card itself */
   _icTalkCfg(ic) {
     const t = ic && ic.talk; if (!t || typeof t !== "string") return null; let o = null;
@@ -4196,7 +4312,7 @@ class QuintDashboard extends HTMLElement {
   _mxCells(key) {
     const k = key.slice(2), E = (t) => this._esc(t);
     if (k === "camwall" || k === "house") return [];
-    if (k === "intercom") return this._icList().map((ic) => {
+    if (k === "intercom") return this._icHome().map((ic) => {
       if (ic.full) return this._icCard(ic, false, true);
       const ring = this._ringing(ic), dr = this._icDoor(ic);
       return this._mxCell(key, { id: "ic:" + ic.id, n: this._icName(ic), v: ring ? "Ringing" : dr ? dr.word : "Ready", l: ring ? "someone is at the door" : "door station", on: ring || !!(dr && !dr.open && dr.lockish), cls: ring ? "ringing" : dr && dr.open ? "warn" : "" });
@@ -4296,7 +4412,7 @@ class QuintDashboard extends HTMLElement {
   _dbCells(key) {
     const k = key.slice(2), H = this._h.states, E = (t) => this._esc(t);
     if (k === "camwall" || k === "house") return [];
-    if (k === "intercom") return this._icList().map((ic) => { if (ic.full) return this._icCard(ic, false, true); const ring = this._ringing(ic), dr = this._icDoor(ic); return `<div class="bc dbt d1 ${ring ? "on ringing" : ""}" data-id="db:ic:${E(ic.id)}" ${this._tileGo(k)} style="--c:${SV.intercom.c}"><div class="dbh"><i class="dbi">${SV.intercom.i}</i><span class="dbn"><b>${E(this._icName(ic))}</b><small>${ring ? "Ringing" : dr ? E(dr.word) : "Ready"}</small></span></div></div>`; });
+    if (k === "intercom") return this._icHome().map((ic) => { if (ic.full) return this._icCard(ic, false, true); const ring = this._ringing(ic), dr = this._icDoor(ic); return `<div class="bc dbt d1 ${ring ? "on ringing" : ""}" data-id="db:ic:${E(ic.id)}" ${this._tileGo(k)} style="--c:${SV.intercom.c}"><div class="dbh"><i class="dbi">${SV.intercom.i}</i><span class="dbn"><b>${E(this._icName(ic))}</b><small>${ring ? "Ringing" : dr ? E(dr.word) : "Ready"}</small></span></div></div>`; });
     if (k === "kdev") return this._kdHomeTiles("kdev");
     if (k === "groups") return this._grpTiles(false);
     if (k === "devices") return this._devTiles(true);
@@ -4360,7 +4476,7 @@ class QuintDashboard extends HTMLElement {
     if (k === "camwall" || k === "house") return [];
     if (k === "clock") return { h: `<div class="bc ctk" data-id="b:clock"><div class="bh" style="cursor:default"><span>${S.n}</span></div>${this._clockBlock("tl")}<div class="dt">${E(new Date().toLocaleDateString((this._h.locale && this._h.locale.language) || undefined, { weekday: "long", day: "numeric", month: "long" }))}</div></div>`, w: 3 };
     if (k === "automations") return { h: this._autoCard(false), w: 3.2 };
-    if (k === "intercom") return this._icList().map((ic) => ({ h: this._icCard(ic, false), w: 4.4 }));
+    if (k === "intercom") return this._icHome().map((ic) => ({ h: this._icCard(ic, false), w: 4.4 }));
     const hd = (r, ic) => `<div class="bh" ${go}><span>${S.n}</span><span class="bs">${r || ""}${ic || ""}</span></div>`;
     const WT = { security: 5, cameras: 2.5, climate: 3, media: 3, shades: 4.2 }, wrap = (cls, inner, id, w) => ({ h: `<div class="bc ${cls}" data-id="${E(id || "b:" + k)}">${inner}</div>`, w: w || WT[k] || 2.4, wide: /(^| )wide( |$)/.test(cls) });
     const none = `<div class="lbl" style="padding:6px 0">No devices selected. Choose them in Settings → Tiles.</div>`;
@@ -5694,10 +5810,11 @@ class QuintDashboard extends HTMLElement {
       const o = this._secOpts(), S = this._h.states, all = this._secAll(), GL = Object.fromEntries(this._secParts());
       const sw = (on, a) => tg(on, `data-s="${a}"`);
       const xc = (c.custom.security || []).map((it, i) => ({ it, i })), pn = (it) => { const on = this._secParts().filter(([k]) => it.parts && it.parts[k]).map(([, n]) => n); return on.length === this._secParts().length ? "everything" : on.join(", ") || "nothing chosen"; };
-      body = sec("Cards on the Security page", "the cards shown on the Security page. Add as many as you need: each one shows what you choose and can have its own devices. Cards can also go on the Home page or in a room (Add card there)",
-          row(E(o.title) + " · main card", "alarm, locks and sensors. Set up below", sw(o.page, "secb|page")) +
-          (xc.map(({ it, i }) => row(E(it.name || "Security card"), E(it.type === "security" ? pn(it) + (it.extra && it.extra.length ? " · " + it.extra.length + " own devices" : "") : it.type), `<div class="the" style="gap:10px">${tg(!it.off, `data-cc="vis:security:${i}"`)}<button class="ib2" data-cc="del:security:${i}" title="Delete">✕</button></div>`)).join("")) +
-          `<div class="btns"><button class="pri" data-cc="open:security">＋ Add card</button></div>`) +
+      const hm = (k) => this._spHome(k) >= 0, sumP = (pp) => { const n = this._secParts().filter(([k]) => pp[k]).length; return n === this._secParts().length ? "everything" : n ? this._secParts().filter(([k]) => pp[k]).map(([, nm]) => nm).join(", ") : "nothing chosen"; };
+      body = sec("Security cards", "every card is a block on the Security page and can also be a tile on the Home page. Press Add, set it up in the popup, then Save. Press Edit to change a card",
+          `<div class="btns" style="margin:2px 0 12px"><button data-s="spadd|1">＋ Add security card</button></div>` +
+          row(E(o.title) + " · main card", E(sumP(o.show)), `<div class="btns" style="margin:0;justify-content:flex-end;align-items:center"><span class="ss">Page</span>${sw(o.page, "secb|page")}<span class="ss">Home</span>${sw(hm("main"), "sphome|main")}<button data-s="spedit|main">Edit</button></div>`) +
+          (xc.map(({ it, i }, n) => row(E(it.name || "Security card"), E(sumP({ ...o.show, ...(it.parts || {}) }) + (it.extra && it.extra.length ? " · " + it.extra.length + " own devices" : "")), `<div class="btns" style="margin:0;justify-content:flex-end;align-items:center"><span class="ss">Page</span>${tg(!it.off, `data-cc="vis:security:${i}"`)}<span class="ss">Home</span>${sw(hm(it.uid), "sphome|" + E(it.uid))}<button data-s="spmv|${i}|-1" ${n ? "" : "disabled"} title="Move up">▲</button><button data-s="spmv|${i}|1" ${n < xc.length - 1 ? "" : "disabled"} title="Move down">▼</button><button data-s="spedit|${i}">Edit</button><button data-s="spdel|${i}">Delete</button></div>`)).join(""))) +
         sec("On the Security page", "what is shown besides the cards", row("List of all security devices", "the grid of every alarm panel, lock, door, window and sensor under the cards. Off by default: add cards above to show only what you choose", sw(o.list, "secb|list"))) +
         sec("Main card", "the first card on the Security page", row("Title", "the name on the card", `<input type="text" data-sect="1" value="${E(o.title)}" style="width:200px" maxlength="30">`) +
           row("Recent activity", "the latest changes at the bottom of the card", `<div class="seg sm">${[[0, "Off"], [3, "3"], [5, "5"], [10, "10"]].map(([v, n]) => `<button class="${o.recent === v ? "on" : ""}" data-s="secr|${v}">${n}</button>`).join("")}</div>`)) +
@@ -5801,44 +5918,12 @@ class QuintDashboard extends HTMLElement {
         `<div class="lbl" style="padding:8px 4px 4px">Switch on the cameras you want, in the order you want. If none are chosen, the first cameras are shown automatically. Only as many as the number above are shown.</div>` +
         (chosen.length ? '<div class="btns"><button data-s="wall|auto">Back to automatic</button></div>' : ""));
     } else if (tab === "intercom") {
-      const L = this._ics(), cams = Object.keys(this._h.states).filter((i) => i.startsWith("camera.")), ic = this._icCur();
-      const pick = `<div class="seg sm" style="margin:0 0 14px">${L.map((x, i) => `<button class="${x === ic ? "on" : ""}" data-s="icsel|${i}">${E(this._icName(x))}</button>`).join("")}</div>`;
-      const head = sec("Intercoms", "add one intercom for every door station; each gets its own tile on the home page", (L.length ? pick : '<div class="lbl" style="padding:6px 4px 12px">No intercom yet.</div>') + `<div class="btns"><button class="pri" data-s="icadd|">＋ Add intercom</button>${ic ? `<button data-s="icdel|">Delete “${E(this._icName(ic))}”</button>` : ""}</div>`);
-      if (!ic) body = head;
-      else {
-        const txt = (p, ph) => { const [a, b] = p.split("."), v = b ? (ic[a] || {})[b] : ic[a]; return `<input type="text" data-icf="${p}" value="${E(v || "")}" placeholder="${E(ph)}" list="ic-ents">`; };
-        const act = (k, t) => row("Action", t, txt(k + ".a", "button.open_door  /  lock.front_door  /  script.call_me")) + row("Target entity", "only if the action above is a service such as light.turn_on", txt(k + ".e", "optional")) + row("Data", "optional JSON for a service", txt(k + ".d", '{"brightness": 200}'));
-        body = head + sec("Settings of " + E(this._icName(ic)), "",
-          row("Name", "", txt("name", "Intercom")) +
-          row("Camera", "the video of your door station", `<select data-icf="camera"><option value="">(none)</option>${cams.map((i) => `<option value="${E(i)}" ${ic.camera === i ? "selected" : ""}>${E(this._nm(i))}</option>`).join("")}</select>`) +
-          row("Door snapshot", "UniFi Access readers have no live video: choose the image entity of the door, for example image.front_door_thumbnail. It is shown when no camera is chosen", txt("image", "image.front_door_thumbnail")) +
-          row("Doorbell sensor", "optional: a binary_sensor or event that rings", txt("bell", "binary_sensor.doorbell")) +
-          row("Door status", "optional: the door contact, lock or cover, so the tile shows Door open or Door closed. Left empty, a lock, cover or contact sensor chosen as the open-door action is used", txt("state", "binary_sensor.front_door")) +
-          row("Flip the door status", "turn this on when the tile says open while the door is closed (some contact sensors work the other way round)", tg(!!ic.inv, 'data-s="icflag|inv"')) +
-          row("Open video on ring", "show the big camera by itself when the bell rings", tg(!!ic.auto, 'data-s="icflag|auto"')) +
-          row("Full intercom on the Home page", "show this intercom as its own big tile on Home (picture and all buttons) instead of the small tile that opens the Intercom page", tg(!!ic.full, 'data-s="icflag|full"'))) +
-        sec("Buttons", "choose which buttons are shown on the tile, page and big camera",
-          row("Video call", "opens the big camera", tg(!ic.noVideo, 'data-s="icflag|noVideo"')) +
-          row("Audio call", "", tg(!ic.noAudio, 'data-s="icflag|noAudio"')) +
-          row("Lock and unlock", "one switch with both halves, Lock and Unlock; the one that is true now is lit", tg(!ic.noDoor, 'data-s="icflag|noDoor"')) +
-          row("Speak", "", tg(!ic.noSpeak, 'data-s="icflag|noSpeak"'))) +
-        sec("UniFi Access intercom (Ubiquiti UA-G3)", "one tap fills the camera, snapshot, door lock or unlock button, doorbell, speaker and voice from your Home Assistant entities (UniFi Protect and UniFi Access). Then check each field below", `<div class="btns"><button class="pri" data-s="icunifi|">Set up for a UniFi intercom</button></div><div class="lbl" style="padding:8px 4px 0">When the bell rings the tile shows a green Answer button that opens the picture. There you can Unlock and Lock the door and say a quick reply through the intercom speaker. Talking live with your own voice needs the Setup (two-way talk) section below.</div>`) +
-        sec("UniFi Access: what you get in Home Assistant", "which camera option fits your door station",
-          `<div class="lbl" style="padding:6px 4px 10px"><b>Option 1: UniFi Access integration</b> (built into Home Assistant 2026.4). A reader (G2 or G3 Reader Pro, Intercom, G3 Intercom) gives <b>no live video</b> to Home Assistant, only a snapshot. Create the API token in the <b>UniFi Access app</b> under Settings → General → API Token (not the console Integrations page). Per door you get an Unlock button, the doorbell event (<code>event.…_doorbell</code>, event type <code>ring</code>), a door open/closed sensor and the snapshot <code>image.…_thumbnail</code>.<br>In the fields above: <b>Door snapshot</b> = the image entity, <b>Doorbell sensor</b> = the event entity, <b>Unlock door</b> = the button, <b>Door status</b> = the door sensor.</div><div class="lbl" style="padding:0 4px 10px"><b>Option 2: G6 Entry or G6 Pro Entry</b> added through the <b>UniFi Protect</b> integration is a normal live camera (needs Protect 7.2.105 or newer, an API key and a local user; the stream is RTSPS). Choose it as <b>Camera</b> above and also add UniFi Access for the unlock and doorbell events.</div><div class="lbl" style="padding:0 4px 4px"><b>Option 3: keep your reader</b> and add a UniFi Protect camera next to the door. Choose that camera as <b>Camera</b>; the reader still provides unlock, doorbell and the snapshot.</div>`) +
-        sec("Setup (two-way talk)", "talk to the visitor with your own voice through the Doorbell Live integration and its card. It is installed in Home Assistant, not in Quint; Quint shows its card inside the intercom",
-          `<div class="lbl" style="padding:6px 4px 10px"><b>1.</b> HACS → three dots → <b>Custom repositories</b>. Add <code>xmikedanielsx/unifi-doorbell-live</code> as <b>Integration</b> and <code>xmikedanielsx/unifi-doorbell-live-card</code> as <b>Dashboard</b> (Plugin). Download both.<br><b>2.</b> Settings → Dashboards → ⋮ → <b>Resources</b>: add <code>/hacsfiles/unifi-doorbell-live-card/doorbell-live-card.js</code> as a <b>JavaScript module</b> (HACS usually adds it itself).<br><b>3.</b> Add <code>doorbell_live:</code> to <code>configuration.yaml</code> and <b>restart</b> Home Assistant.<br><b>4.</b> Settings → Devices &amp; services → <b>Doorbell Live</b>: choose <b>Simple mode</b>, tap <b>Discover doorbells</b> and pick your doorbell (for example the G6 Pro Entry).<br><b>5.</b> Turn on two-way audio by setting <code>talkback_enabled: true</code> as described by the integration.<br><b>6.</b> Add the card to a dashboard, or import <code>dashboards/doorbell.yaml</code> from the integration (its path is <code>doorbell-main</code>). Copy the card’s settings into the box below.<br><b>7.</b> Test in the <b>Home Assistant Companion app</b>: allow the microphone and hold the talk button while you speak.</div>` +
-          row("Talk card", "paste the settings of the card as lines like <code>type: custom:doorbell-live-card</code> and the other lines it needs, copied from the card in step 6. For settings with several levels use JSON (starting with {). Empty = no talk card", `<textarea data-icf="talk" rows="6" spellcheck="false" placeholder="type: custom:doorbell-live-card&#10;entity: …" style="width:100%;font-family:monospace;font-size:12px">${E(ic.talk || "")}</textarea>`) +
-          (ic.talk ? `<div class="lbl" style="padding:2px 4px 6px;${this._icTalkOn(ic) ? "" : "color:var(--bad)"}">${this._icTalkOn(ic) ? "The talk card is shown " + (ic.full ? "on the Home tile, " : "") + "on the Intercom page and in the big camera." + (window.customElements && customElements.get(String(this._icTalkCfg(ic).type).replace(/^custom:/, "")) ? " Its file is loaded." : " Its file is not loaded yet; Quint tries /hacsfiles/unifi-doorbell-live-card/ when it is first needed.") : "These lines are not understood: the first line must be type: custom:… (or use JSON)."}</div>` : "")) +
-        sec("Unlock door", "needs two taps to confirm. Use an entity (lock, switch, button, script…) or a service", act("door", "")) +
-        sec("Lock the door again", "used when the door button is tapped while the door stands unlocked. Left empty, a lock entity used above is locked; a cover is closed", act("lock", "")) +
-        sec("Speak to the visitor", "quick replies are spoken through the speaker of the intercom with a text-to-speech voice",
-          row("Intercom speaker", "the media_player of the intercom, for example media_player.intercom_speaker", txt("speaker", "media_player.intercom_speaker")) +
-          row("Voice", "a text-to-speech entity, for example tts.piper or tts.home_assistant_cloud", txt("tts", "tts.home_assistant_cloud")) +
-          row("Quick replies", "separated by a semicolon. Empty uses four ready-made replies", txt("phr", "Please wait, I am coming.; Leave the parcel at the door."))) +
-        sec("Audio call", "an entity or service that starts the call, or a link like sip:101@pbx or tel:+974…", act("audio", "")) +
-        sec("Video call (optional)", "extra action when Video call is tapped; the big camera always opens", act("video", "")) +
-        `<datalist id="ic-ents">${Object.keys(this._h.states).sort().map((i) => `<option value="${E(i)}">`).join("")}</datalist>`;
-      }
+      const L = this._ics(), yes = (x, t) => (x ? t : "");
+      body = sec("Intercoms", "every intercom has its own page (Intercom in the menu) and can also be a tile on the Home page. Press Add, set it up in the popup, then Save. Press an intercom to change it",
+        `<div class="btns" style="margin:2px 0 12px"><button data-s="icadd|1">＋ Add intercom</button></div>` +
+        (L.length ? L.map((x, i) => row(E(this._icName(x)), E([x.camera ? "live camera" : x.image ? "door snapshot" : "", yes(x.door && x.door.a, "unlock"), yes(x.audio && x.audio.a, "audio call"), yes(this._icTalkOn(x), "two-way talk"), yes(x.full && !x.noHome, "full tile on Home")].filter(Boolean).join(" · ") || "not set up yet"),
+          `<div class="btns" style="margin:0;justify-content:flex-end;align-items:center"><span class="ss" style="margin-right:2px">Home</span>${tg(!x.noHome, `data-s="ichome|${i}"`)}<button data-s="icmv|${i}|-1" ${i ? "" : "disabled"} title="Move up">▲</button><button data-s="icmv|${i}|1" ${i < L.length - 1 ? "" : "disabled"} title="Move down">▼</button><button data-s="icedit|${i}">Edit</button><button data-s="icdel|${i}">Delete</button></div>`)).join("") : '<div class="lbl" style="padding:6px 4px 12px">No intercom yet. Press Add intercom.</div>')) +
+        `<div class="lbl" style="margin:0 4px 14px">The switch “Home” shows or hides the intercom on the Home page. It always stays on the Intercom page. In the popup you can also make it a big tile on the Home page with the picture and all buttons.</div>`;
     } else if (tab === "updates") {
       this._upLoad();
       const U = this._up, H = U && U.hacs, cfgOn = (k) => c[k] !== false, btn = (a, t, off, pri) => `<button class="${pri ? "pri" : ""}" data-um="upd|${a}" ${off || this._upBusy ? "disabled" : ""}>${t}</button>`;
@@ -5969,7 +6054,7 @@ class QuintDashboard extends HTMLElement {
     const cr = this._credit(), adm = this._admin();
     const sy = this.scrollTop;
     const vk = JSON.stringify(V), changed = this._vk !== vk;
-    const html = `<div class="bgl"><i></i></div><div class="app${p === "h3edit" ? " ed" : ""}${p === "home" && this._h3dImm() ? " imm" : ""}${p === "home" && this._h3dPImm() ? " pim" : ""}">${phone ? pbar : `<button class="gb nbell tbell" data-ntf="open" title="Notifications">${BELL_I}${this._nList().some((x) => !x.read) ? `<span class="nbd">${this._nList().filter((x) => !x.read).length > 9 ? "9+" : this._nList().filter((x) => !x.read).length}</span>` : ""}</button>`}<main class="${changed ? "anim" : ""}">${body}</main>${phone ? "" : `<nav><div class="tabs2">${tabs}</div><div class="nr">${cr ? `<span class="cr">${cr}</span>` : ""}<button class="gb" data-pers="open" title="Background">${PALETTE_I}</button><button class="gb" data-go='{"p":"settings"}' title="Settings">${GEAR_I}</button></div></nav>`}</div>${more}${this._dialog()}${this._secPad()}${this._secAddDlg()}${this._abDlg()}${this._scDialog()}${this._persDialog()}${this._devSheet()}${this._kdSheet()}${this._gpSheet()}${this._ntfPanel()}${this._camView()}`;
+    const html = `<div class="bgl"><i></i></div><div class="app${p === "h3edit" ? " ed" : ""}${p === "home" && this._h3dImm() ? " imm" : ""}${p === "home" && this._h3dPImm() ? " pim" : ""}">${phone ? pbar : `<button class="gb nbell tbell" data-ntf="open" title="Notifications">${BELL_I}${this._nList().some((x) => !x.read) ? `<span class="nbd">${this._nList().filter((x) => !x.read).length > 9 ? "9+" : this._nList().filter((x) => !x.read).length}</span>` : ""}</button>`}<main class="${changed ? "anim" : ""}">${body}</main>${phone ? "" : `<nav><div class="tabs2">${tabs}</div><div class="nr">${cr ? `<span class="cr">${cr}</span>` : ""}<button class="gb" data-pers="open" title="Background">${PALETTE_I}</button><button class="gb" data-go='{"p":"settings"}' title="Settings">${GEAR_I}</button></div></nav>`}</div>${more}${this._dialog()}${this._secPad()}${this._secAddDlg()}${this._abDlg()}${this._scDialog()}${this._persDialog()}${this._devSheet()}${this._kdSheet()}${this._gpSheet()}${this._icSheet()}${this._spSheet()}${this._ntfPanel()}${this._camView()}`;
     if (html === this._last) { Object.values(this._lvc || {}).forEach((e) => (e.hass = this._h)); Object.values(this._h3el || {}).forEach((e) => (e.hass = this._h)); if (this._h3panel) this._h3panel.hass = this._h; if (this._h3dNeedsFit()) this._mountLv(); return; }
     this._last = html; this._vk = vk;
     const tpl = document.createElement("template");
