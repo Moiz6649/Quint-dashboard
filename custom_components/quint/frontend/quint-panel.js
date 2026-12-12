@@ -107,7 +107,7 @@ const SEC_BS = ["door", "window", "opening", "garage_door", "lock", "occupancy",
 const OFF = ["off", "unavailable", "unknown", "standby", "closed", "locked", "idle"];
 const KEY = "quint_cfg";
 const KD_MAX = 1000;   /* KNX devices that can be saved (the server keeps the same number) */
-const VER = "1.95.2";
+const VER = "1.95.3";
 const HOLD_MS = 1000;
 // z = how much a tile and its contents are scaled, m = how wide its column is (small sizes keep a little more room so the text still fits)
 const BELL_I = ic('<path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/>');
@@ -1564,6 +1564,7 @@ class QuintDashboard extends HTMLElement {
     else if (a === "icmgo") { this._icMsg = null; this._nav("settings", { tab: "intercom" }); return; }
     else if (a === "g2close") { this._g2Stop(); this._g2Open = null; }
     else if (a === "g2mic") { this._g2Mute(); return; }
+    else if (a === "g2snd") { this._g2Snd(); return; }
     else if (a === "g2tab") { const ic = this._ics().find((x) => x.id === v); if (ic && this._icG2Mode(ic) === "go2rtc") window.open(this._g2Url(ic), "_blank", "noopener"); return; }
     else if (a === "icadd") { this._icDraft = { id: "ic" + Date.now().toString(36) }; this._icIdx = -1; this._icOpen = true; }
     else if (a === "icedit") { const x = this._ics()[+v]; if (!x) return; this._icDraft = JSON.parse(JSON.stringify(x)); this._icIdx = +v; this._icOpen = true; }
@@ -4088,6 +4089,11 @@ class QuintDashboard extends HTMLElement {
     this._g2pc = null; this._g2ms = null; this._g2stream = null; this._g2un = null;
     try { const v = this.shadowRoot && this.shadowRoot.querySelector("[data-g2v]"); if (v) v.srcObject = null; } catch (e) {}
   }
+  _g2Snd() {
+    const v = this.shadowRoot && this.shadowRoot.querySelector("[data-g2v]"); if (!v) return;
+    v.muted = false; v.volume = 1;
+    try { const pr = v.play(); if (pr && pr.then) pr.then(() => this._g2Set({ snd: true }), () => this._g2Set({ snd: false })); else this._g2Set({ snd: true }); } catch (e) {}
+  }
   _g2Mute() {
     const on = !(this._g2S && this._g2S.muted);
     try { if (this._g2ms) this._g2ms.getAudioTracks().forEach((t) => { t.enabled = !on; }); } catch (e) {}
@@ -4095,7 +4101,12 @@ class QuintDashboard extends HTMLElement {
   }
   _g2Bind() {
     const v = this.shadowRoot && this.shadowRoot.querySelector("[data-g2v]");
-    if (v && this._g2stream && v.srcObject !== this._g2stream) { v.srcObject = this._g2stream; try { const pr = v.play(); if (pr && pr.catch) pr.catch(() => {}); } catch (e) {} }
+    if (v && this._g2stream && v.srcObject !== this._g2stream) {
+      v.srcObject = this._g2stream; v.muted = false; v.volume = 1;
+      /* phones and tablets only play sound after a tap: when the sound is refused, play the picture without sound and offer a Turn sound on button */
+      const tok = this._g2tok, muted = () => { if (tok !== this._g2tok) return; try { v.muted = true; const p2 = v.play(); if (p2 && p2.catch) p2.catch(() => {}); } catch (e) {} this._g2Set({ snd: false }); };
+      try { const pr = v.play(); if (pr && pr.then) pr.then(() => { if (tok === this._g2tok && v.muted === false) { if (this._g2S && this._g2S.snd === false) this._g2Set({ snd: true }); } }, muted); } catch (e) { muted(); }
+    }
   }
   async _g2Start(ic) {
     const tok = this._g2tok, live = () => tok === this._g2tok && this._g2Open;
@@ -4152,8 +4163,9 @@ class QuintDashboard extends HTMLElement {
     const E = (t) => this._esc(t), S = this._g2S || {}, mode = this._icG2Mode(ic), mixed = mode === "go2rtc" && location.protocol === "https:" && /^http:/i.test(this._icG2Base(ic));
     const st = mixed ? "This page is opened with https, so the browser blocks go2rtc (it is http). Open go2rtc with https and put that address in Settings → Intercom, or open it in a new tab. The microphone only works on https." : S.st || "";
     const vid = mixed ? "" : `<video class="g2f" data-g2v="1" data-hl="1" autoplay playsinline title="${E(this._icName(ic))}"></video>`;
+    const snd = S.snd === false ? `<button class="pri" data-s="g2snd|1">Turn sound on</button>` : "";
     const mic = S.mic ? `<button data-s="g2mic|1">${S.muted ? "Unmute microphone" : "Mute microphone"}</button>` : "";
-    return `<div class="ov" data-g2ov="bg"><div class="dlg kdlg icdlg"><div class="shd"><span>Live</span></div>${vid}${st ? `<div class="lbl g2st" style="padding:10px 4px 0">${E(st)}</div>` : ""}<div class="btns" style="justify-content:flex-end;margin-top:12px">${mic}${mode === "go2rtc" ? `<button data-s="g2tab|${E(ic.id)}">Open in a new tab</button>` : ""}<button class="pri" data-s="g2close|1">Close</button></div></div></div>`;
+    return `<div class="ov" data-g2ov="bg"><div class="dlg kdlg icdlg"><div class="shd"><span>Live</span></div>${vid}${st ? `<div class="lbl g2st" style="padding:10px 4px 0">${E(st)}</div>` : ""}<div class="btns" style="justify-content:flex-end;margin-top:12px">${snd}${mic}${mode === "go2rtc" ? `<button data-s="g2tab|${E(ic.id)}">Open in a new tab</button>` : ""}<button class="pri" data-s="g2close|1">Close</button></div></div></div>`;
   }
   /* the settings of one intercom, shown in the popup */
   _icForm(ic) {
